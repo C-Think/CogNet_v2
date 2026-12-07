@@ -135,10 +135,12 @@ class BackgroundRAGPreparer:
 
     def _download_pdf(self, url, timeout=15):
         cleaned = self._clean_url(url)
+        self._last_success_url = None                  # never carry a previous course's URL over (it mislabelled sources)
         path = os.path.join(CACHE_DIR, hashlib.md5(url.encode()).hexdigest()[:8] + '.pdf')
         if os.path.exists(path) and os.path.getsize(path) > 5120:
             with open(path, 'rb') as f:
                 if f.read(4) == b'%PDF':
+                    self._last_success_url = url
                     return path
             try:
                 os.remove(path)
@@ -624,6 +626,8 @@ class BackgroundRAGPreparer:
                 f = self._process_pdf_path(course, path, self._last_success_url or url)
                 if f:
                     return f
+                self._log(f"{course}: PDF downloaded but not usable as this course's syllabus")
+                return None
             self._log(f"{course}: PDF download failed ({url}), trying HTML")
             return self._process_html_url(course, url)
         return self._process_html_url(course, url)

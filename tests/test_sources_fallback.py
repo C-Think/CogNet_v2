@@ -199,3 +199,16 @@ def test_simple_hybrid_retriever_needs_no_langchain_retrievers():
     r = build_hybrid_retriever(chunks, VS(), use_reranker=False)
     top = r.invoke("routing protocols")
     assert top and "routing" in top[0].page_content
+
+
+def test_cached_pdf_does_not_inherit_previous_courses_url(tmp_path, monkeypatch):
+    import hashlib
+    import cognet.rag.preparer as pr
+    monkeypatch.setattr(pr, "CACHE_DIR", str(tmp_path))
+    p = pr.BackgroundRAGPreparer.__new__(pr.BackgroundRAGPreparer)
+    p._log = lambda *_: None
+    url = "https://u.edu/b.pdf"
+    (tmp_path / (hashlib.md5(url.encode()).hexdigest()[:8] + ".pdf")).write_bytes(b"%PDF" + b"0" * 6000)
+    p._last_success_url = "https://other.edu/a.pdf"      # left over from the previous course
+    assert p._download_pdf(url)
+    assert p._last_success_url == url

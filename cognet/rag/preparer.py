@@ -439,6 +439,10 @@ class BackgroundRAGPreparer:
             finally:
                 self.graph_store = real
             n_top = len(scratch.topics(course))
+            f0 = self._extract_features_from_context(course, "\n".join(rel)[:2000])
+            if f0.get("no_signal"):
+                self._log(f"{course}: web page gave no usable teaching-style evidence -> trying next source")
+                return None
             if n_top < 3:
                 self._log(f"{course}: web page gave only {n_top} course topics -> not a usable syllabus, trying next source")
                 return None
@@ -447,7 +451,7 @@ class BackgroundRAGPreparer:
             graph_done = True
         else:
             graph_done = False
-        f = self._extract_features_from_context(course, "\n".join(rel)[:2000])
+        f = f0 if graph_done else self._extract_features_from_context(course, "\n".join(rel)[:2000])
         f["source_url"], f["source_tier"] = source_label, tier
         if not graph_done:
             self._build_graph(course, chunks)
@@ -487,6 +491,7 @@ class BackgroundRAGPreparer:
             f["C_vis"] = max(0.2, min(1.0, f.get("C_vis", 0.5)))
             f["C_prac"] = max(0.1, min(1.0, f.get("C_prac", 0.5)))
             f["C_struct"] = max(0.1, min(1.0, f.get("C_struct", 0.5)))
+            f["no_signal"] = bool(f["C_vis"] <= 0.2 and f["C_prac"] <= 0.1 and f["C_struct"] <= 0.1)
             if f["C_vis"] >= 0.95 and f["C_prac"] >= 0.95 and f["C_struct"] >= 0.95:
                 f["C_vis"], f["C_prac"], f["C_struct"] = 0.9, 0.8, 0.8
 
@@ -545,7 +550,7 @@ class BackgroundRAGPreparer:
             old = fd[c]
             new["source_url"] = old.get("source_url", "Semantic estimation (no content found)")
             new["credit_hours"] = old.get("credit_hours", new["credit_hours"])
-            for k in ("source_tier", "graph_features"):      # keep the evidence trail; only the LLM scores were identical
+            for k in ("source_tier", "graph_features", "no_signal"):      # keep the evidence trail; only the LLM scores were identical
                 if k in old:
                     new[k] = old[k]
             fd[c] = new
@@ -573,7 +578,9 @@ class BackgroundRAGPreparer:
                 continue
             parts.append(text[max(0, h - 200):h + 1200]); last = h
         out = "\n".join(parts)
-        return out if len(out) >= 400 and all(w in out.lower() for w in words) else None
+        markers = ("topic", "description", "objective", "outline", "week", "syllabus", "contents", "learning outcome", "course content")
+        ok = len(out) >= 400 and all(w in out.lower() for w in words) and sum(m in out.lower() for m in markers) >= 2
+        return out if ok else None
 
     def _process_html_url(self, course, url):
         scraped = self._scrape_course_page(url)
@@ -621,6 +628,11 @@ class BackgroundRAGPreparer:
     def _process_url(self, course, url, url_type):
         if not url:
             return None
+        seen = self.__dict__.setdefault("_tried", set())
+        if (course, url) in seen:
+            self._log(f"{course}: {url[:60]} already tried and rejected for this course; skipping")
+            return None
+        seen.add((course, url))
         is_pdf = (url_type == 'pdf') or url.lower().split('?')[0].endswith('.pdf')
         if is_pdf:
             path = self._download_pdf(url)

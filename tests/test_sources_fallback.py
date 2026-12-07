@@ -103,7 +103,7 @@ def test_programme_page_is_scoped_or_rejected():
     page = " ".join(f"Semester {i}: CS-{100+i} Pakistan Studies 3+0 Islamic Studies 2+0" for i in range(1, 9))
     assert P._is_programme_page(page)
     assert P._course_scope("Data Science", page) is None
-    page2 = page + " Data Science: topics include regression, clustering, visualisation and pipelines. " * 30
+    page2 = page + " Data Science course description and topics include regression, clustering, visualisation and pipelines. " * 30
     assert "regression" in P._course_scope("Data Science", page2)
     assert not P._is_programme_page("Week 1: intro; Week 2: search; Week 3: logic")
 
@@ -212,3 +212,47 @@ def test_cached_pdf_does_not_inherit_previous_courses_url(tmp_path, monkeypatch)
     p._last_success_url = "https://other.edu/a.pdf"      # left over from the previous course
     assert p._download_pdf(url)
     assert p._last_success_url == url
+
+
+def test_programme_mention_without_outline_wording_is_not_scoped():
+    from cognet.rag.preparer import BackgroundRAGPreparer as P
+    page = " ".join(f"Semester {i}: CS-{100+i} Pakistan Studies 3+0 Islamic Studies 2+0" for i in range(1, 9))
+    page += " Artificial Intelligence is offered as an elective in the programme. " * 40
+    assert P._course_scope("Artificial Intelligence", page) is None
+
+
+def test_web_page_with_floor_features_is_rejected():
+    import cognet.rag.preparer as pr
+    from cognet.graph.store import InMemoryGraphStore
+    p = pr.BackgroundRAGPreparer.__new__(pr.BackgroundRAGPreparer)
+    p.graph_store = InMemoryGraphStore(); p.log = []; p._log = p.log.append
+    p._extract_features_from_context = lambda *a, **k: {"C_vis": .2, "C_prac": .1, "C_struct": .1, "no_signal": True}
+    p._build_graph = lambda course, chunks: p.graph_store.add_triples(
+        [(course, "Course", "COVERS", t, "Topic") for t in ("a", "b", "c")])
+    assert p._process_text("Artificial Intelligence", "Week 1 topic. " * 50, "https://u.edu/p", "web") is None
+    assert not p.graph_store.nodes
+
+
+def test_floor_feature_extraction_sets_no_signal():
+    p = pr_prep()
+    p.llm = MagicMock()
+    import cognet.rag.preparer as pr
+    orig = pr.safe_llm_call
+    pr.safe_llm_call = lambda *a, **k: '{"C_vis": 0, "C_prac": 0, "C_struct": 0}'
+    try:
+        f = BackgroundRAGPreparer._extract_features_from_context(p, "X", "ctx")
+    finally:
+        pr.safe_llm_call = orig
+    assert f["no_signal"] is True
+
+
+def pr_prep():
+    return BackgroundRAGPreparer(MagicMock(), MagicMock())
+
+
+def test_each_url_tried_once_per_course():
+    p = pr_prep(); calls = []
+    p._download_pdf = lambda u: calls.append(u) or None
+    p._process_html_url = lambda c, u: None
+    p._process_url("OS", "http://x/a.pdf", "pdf"); p._process_url("OS", "http://x/a.pdf", "pdf")
+    assert calls == ["http://x/a.pdf"]

@@ -127,13 +127,21 @@ def get_comparative_analysis(profile, course_features, llm, student_country="Pak
         }
 
     # ---------- recommendation ----------
-    table, distinguishable = model.recommend(profile, feats_clean)
-    if len(results) == 1:
-        best_course, basis = next(iter(results)), "single"
+    # courses with no evidence (floor features or semantic guess) must not win the recommendation
+    def _has_evidence(c):
+        f = course_features[c]
+        return f.get("source_tier") != "semantic" and not f.get("no_signal")
+    elig = [c for c in results if _has_evidence(c)]
+    pool = elig if elig else list(results)
+    for c in results:
+        results[c]["has_evidence"] = c in elig
+    table, distinguishable = model.recommend(profile, {c: feats_clean[c] for c in pool})
+    if len(results) == 1 or len(pool) == 1:
+        best_course, basis = pool[0], "single" if len(results) == 1 else "evidence_only"
     elif distinguishable:
         best_course, basis = str(table.loc[0, "course"]), "causal"
     else:
-        best_course, basis = max(results, key=lambda c: results[c]["fit_score"]), "fslsm_fit"
+        best_course, basis = max(pool, key=lambda c: results[c]["fit_score"]), "fslsm_fit"
     for c in results:
         results[c]["basis"] = basis
         results[c]["distinguishable"] = distinguishable
@@ -161,6 +169,9 @@ def get_comparative_analysis(profile, course_features, llm, student_country="Pak
                 "overlap), so the recommendation follows expected grade.")
     elif basis == "single":
         note = "Only one course was entered, so no comparison was possible."
+    elif basis == "evidence_only":
+        note = ("Only one course had usable course-content evidence; the others had no evidence about how they are "
+                "taught, so they were not eligible to be recommended.")
     else:
         note = (f"The data do not separate the courses on expected grade (95% intervals overlap). The "
                 f"recommendation therefore uses how well each course matches your learning-style profile, "

@@ -550,7 +550,7 @@ class BackgroundRAGPreparer:
             old = fd[c]
             new["source_url"] = old.get("source_url", "Semantic estimation (no content found)")
             new["credit_hours"] = old.get("credit_hours", new["credit_hours"])
-            for k in ("source_tier", "graph_features", "no_signal"):      # keep the evidence trail; only the LLM scores were identical
+            for k in ("source_tier", "graph_features", "no_signal", "scoped"):      # keep the evidence trail; only the LLM scores were identical
                 if k in old:
                     new[k] = old[k]
             fd[c] = new
@@ -584,12 +584,17 @@ class BackgroundRAGPreparer:
 
     def _process_html_url(self, course, url):
         scraped = self._scrape_course_page(url)
+        scoped_used = False
         if scraped and self._is_programme_page(scraped):
             scoped = self._course_scope(course, scraped)
+            scoped_used = bool(scoped)
             self._log(f"{course}: {url[:60]} is a programme page; " + ("using the section about this course" if scoped else "no course-specific section, skipping it"))
             scraped = scoped
         if scraped:
-            return self._process_text(course, scraped, url, "web")
+            f = self._process_text(course, scraped, url, "web")
+            if f is not None and scoped_used:
+                f["scoped"] = True          # section cut out for THIS course: the same page may legitimately serve other courses
+            return f
         return None
 
     def _process_pdf_path(self, course, path, src):
@@ -604,7 +609,10 @@ class BackgroundRAGPreparer:
                 self._log(f"{course}: PDF is a programme booklet with no section on this course -> skipped")
                 return None
             self._log(f"{course}: PDF is a programme booklet; using only the section about this course")
-            return self._process_text(course, scoped, src, "web")
+            f = self._process_text(course, scoped, src, "web")
+            if f is not None:
+                f["scoped"] = True
+            return f
         try:
             f = extract_features_hybrid(course, self.university, chunks, vs, self.llm,
                                         source_url=src)
@@ -706,10 +714,11 @@ class BackgroundRAGPreparer:
                     done = self._apply_semantic_fallback(c)
                     done["source_url"], done["source_tier"] = "Semantic estimation (no content found)", "semantic"
                 su = str(done.get("source_url", ""))
-                if done.get("source_tier") == "web" and su in getattr(self, "_used_urls", {}) and self._used_urls[su] != c:
+                if done.get("source_tier") == "web" and not done.get("scoped") and su in getattr(self, "_used_urls", {}) and self._used_urls[su] != c:
                     self._log(f"{c}: {su[:60]} was already used for {self._used_urls[su]} (not course-specific); trying next source")
                     ref = self._wikipedia_text(c)
-                    done = (self._process_text(c, ref[1], f"Wikipedia: {ref[0]} (generic reference, not an institution syllabus)", "reference") if ref else None) \
+                    done = (self._process_library(c, curated_lib, "curated") if curated_lib else None) \
+                        or (self._process_text(c, ref[1], f"Wikipedia: {ref[0]} (generic reference, not an institution syllabus)", "reference") if ref else None) \
                         or (lambda o: self._process_text(c, o, "LLM-drafted typical outline (unverified)", "llm_outline") if o else None)(self._llm_outline(c)) \
                         or self._apply_semantic_fallback(c)
                     if "source_url" not in done:

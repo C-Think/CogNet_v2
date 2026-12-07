@@ -38,29 +38,74 @@ Return STRICT JSON: {"C_vis": x, "C_prac": x, "C_struct": x,
 If the evidence for a scale is missing, use 0.5 and put "none" as its quote."""
 
 
-def _imports():
-    from langchain_community.retrievers import BM25Retriever
-    from langchain.retrievers import EnsembleRetriever, ContextualCompressionRetriever
-    from langchain.retrievers.document_compressors import CrossEncoderReranker
-    from langchain_community.cross_encoders import HuggingFaceCrossEncoder
-    return BM25Retriever, EnsembleRetriever, ContextualCompressionRetriever, \
-        CrossEncoderReranker, HuggingFaceCrossEncoder
+def _tok(text: str) -> List[str]:
+    return re.findall(r"[a-z0-9]+", text.lower())
+
+
+class _SimpleHybrid:
+    """BM25 + dense retrieval fused with reciprocal-rank fusion, optional cross-encoder rerank.
+    Self-contained: it does not depend on LangChain's retriever classes, whose import paths change between
+    versions (that drift made the old build fail with ModuleNotFoundError on Streamlit Cloud)."""
+
+    def __init__(self, chunks, vectorstore, k_candidates=12, top_n=5, reranker=None, weights=(0.4, 0.6)):
+        import math
+        from collections import Counter
+        self.chunks, self.vs, self.k, self.top_n, self.rr, self.w = list(chunks), vectorstore, k_candidates, top_n, reranker, weights
+        self.tokens = [_tok(c.page_content) for c in self.chunks]
+        self.df = Counter(t for toks in self.tokens for t in set(toks))
+        self.N = max(1, len(self.tokens))
+        self.avg = sum(len(t) for t in self.tokens) / self.N or 1.0
+        self._math = math
+
+    def _bm25(self, query):
+        q, k1, b, out = _tok(query), 1.5, 0.75, []
+        for i, toks in enumerate(self.tokens):
+            if not toks:
+                continue
+            tf, sc = {}, 0.0
+            for t in toks:
+                tf[t] = tf.get(t, 0) + 1
+            for t in set(q):
+                if t in tf:
+                    idf = self._math.log(1 + (self.N - self.df[t] + 0.5) / (self.df[t] + 0.5))
+                    sc += idf * tf[t] * (k1 + 1) / (tf[t] + k1 * (1 - b + b * len(toks) / self.avg))
+            if sc > 0:
+                out.append((sc, i))
+        return [i for _, i in sorted(out, reverse=True)[:self.k]]
+
+    def invoke(self, query):
+        ranked = {}
+        for r, i in enumerate(self._bm25(query)):
+            ranked[i] = ranked.get(i, 0.0) + self.w[0] / (60 + r)
+        try:
+            dense = self.vs.similarity_search(query, k=self.k)
+        except Exception:
+            dense = []
+        index = {c.page_content: i for i, c in enumerate(self.chunks)}
+        for r, d in enumerate(dense):
+            i = index.get(d.page_content)
+            if i is not None:
+                ranked[i] = ranked.get(i, 0.0) + self.w[1] / (60 + r)
+        docs = [self.chunks[i] for i, _ in sorted(ranked.items(), key=lambda x: -x[1])[:self.k]]
+        if self.rr and docs:
+            try:
+                scores = self.rr.predict([(query, d.page_content) for d in docs])
+                docs = [d for _, d in sorted(zip(scores, docs), key=lambda x: -x[0])]
+            except Exception:
+                pass
+        return docs[:self.top_n]
 
 
 def build_hybrid_retriever(chunks, vectorstore, k_candidates: int = 12, top_n: int = 5,
                            use_reranker: bool = True, rerank_model: str = "BAAI/bge-reranker-base"):
-    BM25Retriever, EnsembleRetriever, CCR, CrossEncoderReranker, HFCE = _imports()
-    dense = vectorstore.as_retriever(search_kwargs={"k": k_candidates})
-    bm25 = BM25Retriever.from_documents(chunks)
-    bm25.k = k_candidates
-    hybrid = EnsembleRetriever(retrievers=[bm25, dense], weights=[0.4, 0.6])
-    if not use_reranker:
-        return hybrid
-    try:
-        reranker = CrossEncoderReranker(model=HFCE(model_name=rerank_model), top_n=top_n)
-        return CCR(base_compressor=reranker, base_retriever=hybrid)
-    except Exception:          # offline / model not downloadable -> still hybrid
-        return hybrid
+    rr = None
+    if use_reranker:
+        try:
+            from sentence_transformers import CrossEncoder
+            rr = CrossEncoder(rerank_model)
+        except Exception:          # not installed / offline -> hybrid without rerank
+            rr = None
+    return _SimpleHybrid(chunks, vectorstore, k_candidates, top_n, rr)
 
 
 def tag_chunks(chunks, course: str, source_url: str):

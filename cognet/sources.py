@@ -293,4 +293,6 @@ def describe_source(raw: str, tier: str = "", maxlen: int = 80):
               "reference": "Generic reference only", "llm_outline": "Unverified (LLM-drafted)",
               "semantic": "No evidence"}.get(tier, "Cached PDF" if src.lower().startswith("http") else "No evidence")
     show_tag = t and not src.lower().startswith("http") and t.lower() not in shown.lower() and "unverified" not in shown.lower() and "generic reference" not in shown.lower()
+    if tier == "web" and src.lower().split("?")[0].endswith(".pdf"):
+        status = "Institution PDF"
     return (f"{shown} [{t}]" if show_tag else shown), status

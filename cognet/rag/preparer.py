@@ -581,6 +581,14 @@ class BackgroundRAGPreparer:
         chunks = load_chunks(path)
         if not (vs and chunks):
             return None
+        full = "\n".join(c.page_content for c in chunks)
+        if self._is_programme_page(full):                       # degree booklet / scheme of studies, not one syllabus
+            scoped = self._course_scope(course, full)
+            if not scoped:
+                self._log(f"{course}: PDF is a programme booklet with no section on this course -> skipped")
+                return None
+            self._log(f"{course}: PDF is a programme booklet; using only the section about this course")
+            return self._process_text(course, scoped, src, "web")
         try:
             f = extract_features_hybrid(course, self.university, chunks, vs, self.llm,
                                         source_url=src)

@@ -186,3 +186,16 @@ def test_curated_outline_beats_wikipedia_and_is_labelled():
         f = p.course_features[c]
         assert f["source_tier"] == "curated" and "Curated typical outline" in f["source_url"]
         assert len(p.graph_store.topics(c)) >= 5
+
+
+def test_simple_hybrid_retriever_needs_no_langchain_retrievers():
+    from types import SimpleNamespace as NS
+    from cognet.rag.hybrid import build_hybrid_retriever
+    chunks = [NS(page_content=t, metadata={}) for t in
+              ("tcp congestion control and flow control", "sorting algorithms and big o", "week 3 routing protocols ospf bgp")]
+
+    class VS:
+        def similarity_search(self, q, k=5): return [chunks[2], chunks[0]]
+    r = build_hybrid_retriever(chunks, VS(), use_reranker=False)
+    top = r.invoke("routing protocols")
+    assert top and "routing" in top[0].page_content

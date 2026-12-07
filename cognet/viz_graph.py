@@ -333,12 +333,12 @@ def render_static(spec: Dict, title: str, pdf_mode: bool = False):
         if e["rel"] == "MATCH" and e.get("course_color"):          # overlay: edge takes the course's source colour
             color = TYPE_STYLE[e["course_color"]][1] if hi else TYPE_STYLE[e["course_color"]][0]
         else:
-            color = EDGE_DARK if hi else EDGE_LIGHT
-        lw = (0.9 + 2.2 * p) if hi else (0.45 + 0.8 * p)
+            color = EDGE_DARK if hi else "#7B8794"
+        lw = (0.8 + 0.9 * p) if hi else (0.6 + 0.3 * p)      # thin solid = recommended/retrieved, thin dashed = other
         rad = 0.07
         ax.add_patch(FancyArrowPatch((x1, y1), (x2, y2), patchA=patches[e["from"]], patchB=patches[e["to"]],
                                      arrowstyle="-|>", mutation_scale=12 if hi else 8, lw=lw, color=color,
-                                     alpha=0.9 if hi else 0.5, connectionstyle=f"arc3,rad={rad}", zorder=2 if hi else 1))
+                                     alpha=0.95 if hi else 0.8, linestyle="-" if hi else (0, (3, 2.5)), connectionstyle=f"arc3,rad={rad}", zorder=2 if hi else 1))
         if e["label"] and (hi or e.get("rel") in ("MATCH", "has_preference")):   # label only the edges that carry the story
             dx, dy = x2 - x1, y2 - y1
             lab = e["label"]
@@ -379,8 +379,8 @@ def render_static(spec: Dict, title: str, pdf_mode: bool = False):
         fill, border, lab = TYPE_STYLE[t]
         handles.append(plt.Line2D([0], [0], marker="o", color="w", markerfacecolor=fill, markeredgecolor=border,
                                   markeredgewidth=2, markersize=14, label=lab))
-    handles.append(plt.Line2D([0], [0], color=EDGE_DARK, lw=3.4, label="recommended / retrieved"))
-    handles.append(plt.Line2D([0], [0], color=EDGE_LIGHT, lw=1.4, label="other"))
+    handles.append(plt.Line2D([0], [0], color=EDGE_DARK, lw=1.6, label="recommended / retrieved"))
+    handles.append(plt.Line2D([0], [0], color="#7B8794", lw=1.2, ls="--", label="other"))
     ax.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.5, 0.0), ncol=4 if not pdf_mode else 3,
               fontsize=11 * fs, frameon=False, handletextpad=0.5, columnspacing=1.6)
     ax.text(0.0, 1.0, "number in node = attention α   ·   edge width / label = probability p", transform=ax.transAxes,

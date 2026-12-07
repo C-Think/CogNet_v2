@@ -63,6 +63,13 @@ class BackgroundRAGPreparer:
             return
         try:
             keys = ("week", "topic", "outline", "lab", "project", "unit", "chapter", "prerequisite")
+            if len(chunks) > 2 * GRAPH_MAX_CHUNKS:
+                # long document (syllabus book, prospectus): use the chunks that are about THIS course, not page 1..10
+                words = [w for w in re.findall(r"[a-z]+", course.lower()) if len(w) > 2]
+                def _score(c):
+                    t = c.page_content.lower()
+                    return 3 * sum(w in t for w in words) + sum(k in t for k in keys)
+                chunks = sorted(chunks, key=_score, reverse=True)[:2 * GRAPH_MAX_CHUNKS]
             texts = [c.page_content for c in chunks if any(k in c.page_content.lower() for k in keys)]
             texts = (texts or [c.page_content for c in chunks])[:GRAPH_MAX_CHUNKS]
             triples = []

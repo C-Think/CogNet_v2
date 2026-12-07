@@ -1,0 +1,18 @@
+# CURATED typical outline (generic, not institution-specific; replace with your own syllabus for exact results)
+
+Course: Automata and Formal Languages
+Credit hours: 3
+Topics: finite automata; regular expressions; pumping lemma; context free grammars; pushdown automata; turing machines; decidability; complexity classes
+Week 1: finite automata; dfa and nfa
+Lecture 1: diagram and figure illustrating finite automata
+Week 2: regular expressions
+Week 3: pumping lemma
+Week 4: context free grammars
+Lecture 4: diagram and figure illustrating context free grammars
+Week 5: pushdown automata
+Lecture 5: diagram and figure illustrating pushdown automata
+Week 6: turing machines
+Lecture 6: diagram and figure illustrating turing machines
+Week 7: decidability; halting problem
+Week 8: complexity classes
+Assessment: quiz, assignment, midterm, final exam

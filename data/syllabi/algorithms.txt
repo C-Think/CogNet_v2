@@ -1,0 +1,16 @@
+# CURATED typical outline (generic, not institution-specific; replace with your own syllabus for exact results)
+
+Course: Design and Analysis of Algorithms
+Credit hours: 3
+Topics: asymptotic analysis; divide and conquer; greedy algorithms; dynamic programming; graph algorithms; backtracking and branch and bound; np completeness; approximation algorithms
+Week 1: asymptotic analysis; recurrences
+Week 2: divide and conquer
+Week 3: greedy algorithms
+Week 4: dynamic programming
+Programming exercise 4: implement dynamic programming in code
+Week 5: graph algorithms; network flow
+Lecture 5: diagram and figure illustrating graph algorithms
+Week 6: backtracking and branch and bound
+Week 7: np completeness; reductions
+Week 8: approximation algorithms
+Assessment: quiz, assignment, midterm, final exam

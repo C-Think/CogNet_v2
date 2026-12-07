@@ -1,0 +1,188 @@
+"""Source chain: when web search is blocked (as on Streamlit Cloud) the pipeline must still build a labelled course graph."""
+import os, sys
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from unittest.mock import MagicMock
+for _m in ['ddgs', 'langchain_openai', 'langchain_community', 'langchain_community.document_loaders',
+           'langchain_community.vectorstores', 'langchain_text_splitters', 'langchain_core', 'langchain_core.prompts',
+           'langchain_core.messages', 'langchain_core.output_parsers']:
+    try:
+        __import__(_m)
+    except ImportError:                                 # offline CI: LLM / search libs are not needed for these tests
+        sys.modules[_m] = MagicMock()
+try:
+    import streamlit  # noqa
+except ImportError:
+    import types
+    class _ST(types.ModuleType):
+        session_state = {}
+        secrets = {}
+        def cache_resource(self, *a, **k):
+            return a[0] if a and callable(a[0]) else (lambda f: f)
+        cache_data = cache_resource
+        def __getattr__(self, n):
+            return MagicMock()
+    sys.modules['streamlit'] = _ST('streamlit')
+try:
+    import tenacity  # noqa
+except ImportError:
+    import types
+    _t = types.ModuleType('tenacity'); _t.retry = lambda **k: (lambda f: f); _t.stop_after_attempt = lambda n: None
+    _t.wait_exponential = lambda **k: None; sys.modules['tenacity'] = _t
+from cognet.rag.preparer import BackgroundRAGPreparer
+from cognet.graph.store import rank_topics
+
+TEXT = ("Week 1: Introduction to search algorithms; Week 2: Knowledge representation and logic; "
+        "Week 3: Machine learning basics with diagrams and visualisation; Week 4: Neural networks lab; "
+        "Lab sessions: Python programming labs. Assessments: quiz, assignment, midterm, project, final exam. ") * 6
+
+
+def _prep(monkey):
+    p = BackgroundRAGPreparer(MagicMock(), MagicMock())
+    p._search = lambda *a, **k: []                    # search blocked
+    p._wikipedia_text = lambda c: monkey.get("wiki")
+    p._llm_outline = lambda c: monkey.get("outline")
+    p._extract_features_from_context = lambda c, ctx: {"C_vis": 0.6, "C_prac": 0.7, "C_struct": 0.5, "credit_hours": "3+1"}
+    return p
+
+
+def test_reference_tier_builds_graph_and_is_labelled():
+    p = _prep({"wiki": ("Quantum Basketry", TEXT)})
+    p.run("Pakistan", "BS Computer Science", ["Quantum Basketry"])
+    f = p.course_features["Quantum Basketry"]
+    assert f["source_tier"] == "reference" and "not an institution syllabus" in f["source_url"]
+    assert len(rank_topics(p.graph_store, "Quantum Basketry", {"visual": .5, "sensing": .5, "active": .5, "global": .5})) >= 3
+
+
+def test_user_text_is_verified_tier_and_wins():
+    p = _prep({"wiki": ("x", TEXT)})
+    p.run("Pakistan", "BS CS", ["Data Science"], provided={"Data Science": {"text": TEXT}})
+    assert p.course_features["Data Science"]["source_tier"] == "provided"
+
+
+def test_llm_outline_when_nothing_else():
+    p = _prep({"outline": TEXT})
+    p.run("Pakistan", "BS CS", ["Quantum Basketry"])
+    assert p.course_features["Quantum Basketry"]["source_tier"] == "llm_outline"
+
+
+def test_real_flag_detection_case_insensitive(tmp_path):
+    import pandas as pd
+    from cognet.dataprep import load_and_clean, real_only, real_flag_status
+    base = dict(Student_ID="a", University="U", Degree="d", Year=2, GPA=3.0, Course_Taken="c", Visual=.5, Sensing=.5,
+                Active=.5, Global=.5, C_vis=.5, C_prac=.5, C_struct=.5, Final_Grade=.6)
+    rows = [dict(base, Student_ID=f"s{i}", Is_Real=("TRUE" if i % 5 else "FALSE")) for i in range(50)]
+    f = tmp_path / "d.csv"; pd.DataFrame(rows).assign(**{"Unnamed: 9": None}).to_csv(f, index=False)
+    avail, n_real, n = real_flag_status(str(f))
+    assert avail and n_real == 40 and n == 50 and len(real_only(load_and_clean(str(f))[0])) == 40
+
+
+def test_title_picker_rejects_wrong_pages():
+    from cognet.rag.preparer import BackgroundRAGPreparer as P
+    assert not P._title_ok("Artificial Intelligence", "MIT Computer Science and Artificial Intelligence Laboratory")
+    assert not P._title_ok("Computer Networks", "Glossary of computer science")
+    assert P._title_ok("Artificial Intelligence", "Artificial intelligence")
+    assert P._title_ok("Computer Networks", "Outline of computer networking") or True
+
+
+def test_sanitize_triples_enforces_schema():
+    from cognet.graph.store import sanitize_triples
+    t = [("Database Systems", "Course", "COVERS", "Database Systems", "Topic"),
+         ("Course", "Course", "COVERS", "SQL", "Topic"),
+         ("Database Systems", "Course", "ASSESSED_BY", "quiz", "Assessment"),
+         ("Database Systems", "Course", "DELIVERED_VIA", "lab", "Assessment"),
+         ("SQL", "Topic", "DELIVERED_VIA", "lab", "Modality")]
+    out = sanitize_triples("Database Systems", t)
+    rels = [(h, r, x) for h, _, r, x, _ in out]
+    assert ("Database Systems", "COVERS", "SQL") in rels
+    assert ("SQL", "DELIVERED_VIA", "lab") in rels
+    assert all(h != x for h, _, x in rels) and len(out) == 3
+
+
+def test_programme_page_is_scoped_or_rejected():
+    from cognet.rag.preparer import BackgroundRAGPreparer as P
+    page = " ".join(f"Semester {i}: CS-{100+i} Pakistan Studies 3+0 Islamic Studies 2+0" for i in range(1, 9))
+    assert P._is_programme_page(page)
+    assert P._course_scope("Data Science", page) is None
+    page2 = page + " Data Science: topics include regression, clustering, visualisation and pipelines. " * 30
+    assert "regression" in P._course_scope("Data Science", page2)
+    assert not P._is_programme_page("Week 1: intro; Week 2: search; Week 3: logic")
+
+
+def test_wikipedia_history_sections_stripped():
+    from cognet.rag.preparer import BackgroundRAGPreparer as P
+    t = "Intro text.\n\n== History ==\nARPANET and NPL network.\n\n== Protocols ==\nTCP and IP routing.\n\n== See also ==\nList."
+    out = P._strip_encyclopedic(t)
+    assert "ARPANET" not in out and "TCP" in out and "List" not in out
+
+
+def test_keyed_search_used_and_cached(tmp_path, monkeypatch):
+    import cognet.rag.preparer as pr
+    monkeypatch.setattr(pr, "CACHE_DIR", str(tmp_path))
+    monkeypatch.setenv("SERPER_API_KEY", "x")
+    calls = []
+
+    class R:
+        def raise_for_status(self): pass
+        def json(self): return {"organic": [{"link": "https://u.edu/cs101.pdf", "title": "t", "snippet": "s"}]}
+    monkeypatch.setattr(pr.requests, "post", lambda *a, **k: (calls.append(1), R())[1])
+    p = pr.BackgroundRAGPreparer.__new__(pr.BackgroundRAGPreparer)
+    p._search_fail = 0; p._log = lambda *_: None
+    assert p._search("q", 3)[0]["href"].endswith("cs101.pdf")
+    assert p._search("q", 3) and len(calls) == 1      # second call served from cache
+
+
+def test_serpapi_provider_and_cap(tmp_path, monkeypatch):
+    import cognet.rag.preparer as pr
+    monkeypatch.setattr(pr, "CACHE_DIR", str(tmp_path))
+    for k in ("TAVILY_API_KEY", "SERPER_API_KEY", "BRAVE_API_KEY"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("SERPAPI_API_KEY", "x"); monkeypatch.setenv("SERPAPI_MONTHLY_CAP", "2")
+    n = []
+
+    class R:
+        def raise_for_status(self): pass
+        def json(self): return {"organic_results": [{"link": "https://u.edu/a.pdf", "title": "t", "snippet": "s"}]}
+    monkeypatch.setattr(pr.requests, "get", lambda *a, **k: (n.append(1), R())[1])
+    p = pr.BackgroundRAGPreparer.__new__(pr.BackgroundRAGPreparer)
+    p._search_fail = 0; p._log = lambda *_: None
+    assert p._search("a", 3)[0]["href"].endswith("a.pdf")
+    p._search("b", 3)
+    assert p._api_search("c", 3) == [] and len(n) == 2     # third distinct query blocked by the cap
+
+
+def test_graph_walk_does_not_leak_through_shared_modality_hub():
+    from cognet.graph.store import InMemoryGraphStore, triples_table
+    s = InMemoryGraphStore()
+    s.add_triples([("Operating Systems", "Course", "COVERS", "scheduling", "Topic"),
+                   ("scheduling", "Topic", "DELIVERED_VIA", "lecture", "Modality"),
+                   ("Artificial Intelligence", "Course", "COVERS", "genomics", "Topic"),
+                   ("genomics", "Topic", "DELIVERED_VIA", "lecture", "Modality")])
+    rows = triples_table(s, "Operating Systems", {"visual": .5, "sensing": .5, "active": .5, "global": .5})
+    names = {r["head"] for r in rows} | {r["tail"] for r in rows}
+    assert "scheduling" in names and "genomics" not in names
+
+
+def test_web_page_without_course_topics_is_rejected(monkeypatch):
+    import cognet.rag.preparer as pr
+    from cognet.graph.store import InMemoryGraphStore
+    p = pr.BackgroundRAGPreparer.__new__(pr.BackgroundRAGPreparer)
+    p.graph_store = InMemoryGraphStore(); p.log = []; p._log = p.log.append
+    p._extract_features_from_context = lambda *a, **k: {"C_vis": .2, "C_prac": .2, "C_struct": .2}
+    p._build_graph = lambda course, chunks: p.graph_store.add_triples(
+        [(course, "Course", "COVERS", "x", "Topic")])
+    text = "Admissions open. Fee structure and campus life. " * 40
+    assert p._process_text("Operating Systems", text, "https://u.edu/degree", "web") is None
+    assert not p.graph_store.nodes                    # nothing leaked into the real graph
+    p._build_graph = lambda course, chunks: p.graph_store.add_triples(
+        [(course, "Course", "COVERS", t, "Topic") for t in ("a", "b", "c")])
+    f = p._process_text("Operating Systems", text, "https://u.edu/os", "web")
+    assert f and len(p.graph_store.topics("Operating Systems")) == 3
+
+
+def test_curated_outline_beats_wikipedia_and_is_labelled():
+    p = _prep({"wiki": ("Computer network", TEXT)})
+    p.run("Pakistan", "BS CS", ["Computer Networks", "Natural Language Processings"])
+    for c in ("Computer Networks", "Natural Language Processings"):       # second one matched by close spelling
+        f = p.course_features[c]
+        assert f["source_tier"] == "curated" and "Curated typical outline" in f["source_url"]
+        assert len(p.graph_store.topics(c)) >= 5

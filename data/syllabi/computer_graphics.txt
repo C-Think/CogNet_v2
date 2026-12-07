@@ -1,0 +1,22 @@
+# CURATED typical outline (generic, not institution-specific; replace with your own syllabus for exact results)
+
+Course: Computer Graphics
+Credit hours: 3
+Topics: graphics pipeline; 2d transformations; 3d transformations; line and polygon rasterization; shading and illumination; texture mapping; ray tracing; animation basics
+Week 1: graphics pipeline; display devices
+Lecture 1: diagram and figure illustrating graphics pipeline
+Week 2: 2d transformations
+Lecture 2: visualization and plot of 2d transformations
+Week 3: 3d transformations; projection
+Lecture 3: visualization and plot of 3d transformations
+Week 4: line and polygon rasterization
+Programming exercise 4: implement line and polygon rasterization in code
+Week 5: shading and illumination
+Lecture 5: visualization and plot of shading and illumination
+Week 6: texture mapping
+Lecture 6: visualization and plot of texture mapping
+Week 7: ray tracing
+Lecture 7: visualization and plot of ray tracing
+Week 8: animation basics
+Lecture 8: visualization and plot of animation basics
+Assessment: quiz, assignment, midterm, final exam, project

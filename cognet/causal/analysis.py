@@ -1,0 +1,200 @@
+"""
+get_comparative_analysis  --  upgraded SECTION 10.
+
+Differences from the 2 Dec version
+  * learned multi-treatment effects (C_vis, C_prac, C_struct) with FSLSM effect modification
+  * no hand-set 0.3/0.2/0.1 "legacy" formula; baseline grade comes from the fitted outcome model
+  * courses are ranked on the LOWER confidence bound; if intervals overlap, the app says so and
+    falls back to FSLSM alignment (theory-based) instead of pretending the data separates them
+  * held-out R-score, placebo test and matching-hypothesis test are computed once and cached
+Return contract is unchanged: (best_course, results, explanation, df).
+"""
+import json
+import os
+from typing import Dict, Optional
+
+import numpy as np
+import streamlit as st
+from langchain_core.messages import HumanMessage, SystemMessage
+from langchain_core.output_parsers import StrOutputParser
+from langchain_core.prompts import ChatPromptTemplate
+
+from cognet.causal.match import style_match
+from cognet.causal.advisor import CausalAdvisor, T_COLS, X_COLS, train_test_report
+from cognet.config import DATA_PATH
+from cognet.dataprep import load_and_clean, real_only
+from cognet.graph.store import graph_retrieve, graph_features
+from cognet.sources import detect_course_source, get_course_content_comparison, get_learning_resources
+from cognet.utils import safe_llm_call
+
+
+@st.cache_resource(show_spinner="Fitting causal model on the dataset (first run only)...")
+def _fit_models(path: str, mtime: float, real_only_flag: bool):
+    df, diag = load_and_clean(path)
+    if real_only_flag:
+        df = real_only(df)
+    model = CausalAdvisor(n_estimators=100).fit(df)
+    holdout = train_test_report(df, n_estimators=100)
+    placebo = model.permutation_refutation(n_perm=300)
+    matching = model.matching_tests()
+    return df, diag, model, holdout, placebo, matching
+
+
+def get_comparative_analysis(profile, course_features, llm, student_country="Pakistan",
+                             student_university=None, prior_gpa: Optional[float] = None,
+                             use_real_only: bool = False, graph_store=None):
+    if not os.path.exists(DATA_PATH):
+        st.error(f"Dataset not found at {DATA_PATH}.")
+        st.stop()
+    try:
+        df, diag, model, holdout, placebo, matching = _fit_models(
+            DATA_PATH, os.path.getmtime(DATA_PATH), bool(use_real_only))
+    except Exception as e:
+        st.error(f"Could not fit the causal model: {e}")
+        st.stop()
+
+    # ---------- diagnostics ----------
+    with st.expander("🔍 Dataset Diagnostic Information", expanded=False):
+        st.write(f"**Rows**: {diag['original_len']} → **{len(df)}** used "
+                 f"({diag['header_rows_dropped']} stray header rows, {diag['duplicates_dropped']} duplicates, "
+                 f"{diag['nan_rows_dropped']} NaN rows removed)")
+        st.write(f"- Universities: {diag['university_variants']} spellings → {diag['university_canonical']} "
+                 f"distinct; largest institution = {diag['top_university_share']:.0%} of rows")
+        st.write(f"- Rows from batch-style Student_IDs (≥20 rows/ID): {diag['rows_in_batch_ids']}")
+        st.write(f"- `is_real` column available: {diag['is_real_available']}"
+                 + ("  (using real-only rows)" if use_real_only else ""))
+        for c in T_COLS:
+            st.write(f"- `{c}` range {df[c].min():.3f}–{df[c].max():.3f}, std {df[c].std():.3f}")
+        st.write(f"- `final_grade` mean {df['final_grade'].mean():.3f}, std {df['final_grade'].std():.3f}")
+        if diag["top_university_share"] > 0.5:
+            st.warning("More than half of the rows come from one institution: report this as a "
+                       "generalisability limit.")
+        if not diag["is_real_available"]:
+            st.info("No `is_real` column: results use ALL rows. Add it to report real-only results.")
+
+    x = np.array([profile[c] for c in X_COLS])
+    r_zero = holdout["R_score_vs_zero_effect"]
+    r_const = holdout["R_score_vs_constant_effect"]
+    r2_out = holdout["R2_outcome_with_course_effects"]
+    joint_p = float(matching.iloc[-1]["p_two_sided"])
+    equiv = model.equivalence_tests(delta=0.10)
+    ruled_out = bool(equiv.iloc[:, -1].all())
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Grade model R² (held-out students)", f"{r2_out:.1%}")
+    c2.metric("Added by course features (R-score)", f"{r_zero:+.3f}")
+    c3.metric("Style-matching effect (joint p)", f"{joint_p:.2f}")
+    if not getattr(model, "use_gamma_", True):
+        st.caption("Course effects are not personalised by learning style: cross-validation found no out-of-sample "
+                   "gain from doing so, so the same course effects apply to every profile.")
+    if ruled_out:
+        st.info("How to read this: your predicted grade is driven mainly by prior GPA and your own learning-style "
+                f"scores (the model explains about {r2_out:.0%} of grade variation on held-out students). Differences "
+                "between courses in visual, practical or structured content change the expected grade by less than "
+                "±0.02 per 0.2 difference (larger effects are statistically ruled out), so course impacts are shown "
+                "with intervals and courses are only ranked on them when the intervals separate.")
+    else:
+        st.warning("The data cannot rule out sizeable course-content effects, and the held-out R-score is "
+                   f"{r_zero:+.3f}. Treat course impacts as uncertain.")
+    tau = model.tau(x)
+    st.caption("Estimated effect on final grade of +1.0 in each course feature (this profile): "
+               + " | ".join(f"{t}: {tau.loc[t, 'tau']:+.3f} [{tau.loc[t, 'lo']:+.3f}, {tau.loc[t, 'hi']:+.3f}]"
+                            for t in T_COLS)
+               + f" | placebo p = {placebo['perm_p']:.3f} | FSLSM-modification joint p = {joint_p:.3f}")
+
+    # ---------- per-course estimates ----------
+    ref = dict(zip(T_COLS, model.tbar_))
+    base = model.baseline_grade(x, prior_gpa)
+    results, feats_clean = {}, {}
+    for cname, feats in course_features.items():
+        cf = {t: float(feats.get(t, 0.5)) for t in T_COLS}
+        feats_clean[cname] = cf
+        impact, lo, hi = model.impact(x, cf)
+        parts = {t: float(tau.loc[t, "tau"] * (cf[t] - ref[t])) for t in T_COLS}
+        sm = style_match(profile, cf)
+        fit = sm["overall"]
+        src_url = feats.get("source_url", "Unknown")
+        src_type, src_label = detect_course_source(src_url, student_country, student_university, feats.get("source_tier", ""))
+        results[cname] = {
+            "ite": impact, "ite_ci": (lo, hi), "impact_parts": parts,
+            "cate": {t: float(tau.loc[t, "tau"]) for t in T_COLS},
+            "fit_score": fit, "base_grade": base,
+            "predicted_grade": float(np.clip(base + impact, 0, 1)),
+            "C_vis": cf["C_vis"], "C_prac": cf["C_prac"], "C_struct": cf["C_struct"],
+            "credit_hours": feats.get("credit_hours", "Unknown"),
+            "source_type": src_type, "source_label": src_label, "source_url": src_url, "source_tier": feats.get("source_tier", ""),
+            "rscore": r_zero, "r2_outcome": r2_out,
+            "matches": {k: v for k, v in sm.items() if k != "overall"},
+        }
+
+    # ---------- recommendation ----------
+    table, distinguishable = model.recommend(profile, feats_clean)
+    if len(results) == 1:
+        best_course, basis = next(iter(results)), "single"
+    elif distinguishable:
+        best_course, basis = str(table.loc[0, "course"]), "causal"
+    else:
+        best_course, basis = max(results, key=lambda c: results[c]["fit_score"]), "fslsm_fit"
+    for c in results:
+        results[c]["basis"] = basis
+        results[c]["distinguishable"] = distinguishable
+    best = results[best_course]
+    bf = course_features[best_course]
+
+    def describe(f):
+        v, p, s = f.get("C_vis", .5), f.get("C_prac", .5), f.get("C_struct", .5)
+        nat = ("practical-heavy (hands-on, lab-based)" if p > .7 else
+               "visual-heavy (theory with diagrams, visual aids)" if v > .7 else
+               "structured (well-organised, step-by-step)" if s > .7 else "balanced in content delivery")
+        cr = f.get("credit_hours", "Unknown")
+        return nat, ("with a lab component" if str(cr).endswith("+1") else "without a lab component"), cr
+
+    nat, lab, cred = describe(bf)
+    lo, hi = best["ite_ci"]
+    parts_txt = ", ".join(f"{k} {v:+.4f}" for k, v in best["impact_parts"].items())
+    breakdown = (f"1. Baseline grade (from your learning profile and prior GPA, before any course effect) = "
+                 f"{best['base_grade']:.3f}. "
+                 f"2. Estimated course impact versus the average course in the dataset = {best['ite']:+.4f} "
+                 f"(95% interval {lo:+.4f} to {hi:+.4f}; parts: {parts_txt}). "
+                 f"3. Predicted grade = {best['predicted_grade']:.3f}.")
+    if basis == "causal":
+        note = ("The estimated grade impacts separate this course from the others (95% intervals do not "
+                "overlap), so the recommendation follows expected grade.")
+    elif basis == "single":
+        note = "Only one course was entered, so no comparison was possible."
+    else:
+        note = (f"The data do not separate the courses on expected grade (95% intervals overlap). The "
+                f"recommendation therefore uses how well each course matches your learning-style profile, "
+                f"which is a theory-based criterion: in this dataset the evidence that learning-style "
+                f"matching changes grades is weak (joint p = {joint_p:.2f}).")
+    profile_text = (f"Visual: {profile['visual']:.2f}, Sensing: {profile['sensing']:.2f}, "
+                    f"Active: {profile['active']:.2f}, Global: {profile['global']:.2f}")
+    graph_facts = []
+    if graph_store is not None:
+        try:
+            graph_facts = graph_retrieve(graph_store, best_course, profile, top_k=8)
+        except Exception:
+            graph_facts = []
+    graph_text = ("\n".join(f"- {g}" for g in graph_facts)) if graph_facts else "none available"
+    comp = get_course_content_comparison(best_course, best["source_type"], bf)
+    resources = get_learning_resources(best_course)
+    res_text = "\n".join(f"- {p}: {', '.join(c)}" for p, c in resources.items())
+
+    try:
+        prompt = ChatPromptTemplate.from_messages([
+            SystemMessage(content=(
+                f"You are a learning analytics advisor. Recommended course: '{best_course}' "
+                f"(basis: {basis}). Student profile: {profile_text}. Course: credits {cred}, {nat}, {lab}. "
+                f"Source: {best['source_label']}.\n\nHONEST SUMMARY OF THE EVIDENCE:\n{note}\n\n"
+                f"LOGICAL BREAKDOWN:\n{breakdown}\n\nCOURSE KNOWLEDGE GRAPH (facts retrieved by attention, most relevant first):\n{graph_text}\n\nContent comparison: {json.dumps(comp)}\n"
+                f"Resources:\n{res_text}\n\n"
+                "Write a clear, layman-friendly explanation (6-8 sentences). If graph facts are given, name two or three specific topics or delivery modes from them that fit this student's learning style. Do not use the words ITE or CATE; "
+                "say 'predicted grade impact'. Include the logical breakdown so the student sees how the grade "
+                "was computed. Say plainly that the impact is small compared with the uncertainty, and that "
+                "the course content fit matters as much as the number. Do not overstate certainty. "
+                "Be encouraging and transparent. Do not use markdown or asterisks.")),
+            HumanMessage(content=f"Results: {json.dumps({k: {kk: vv for kk, vv in v.items() if kk in ('ite','ite_ci','predicted_grade','fit_score')} for k, v in results.items()}, default=float)}")])
+        final_exp = safe_llm_call(prompt | llm | StrOutputParser(), {})
+    except Exception:
+        final_exp = (f"{best_course} is recommended. {note} The course is {nat} and {lab}, fitting your profile "
+                     f"({profile_text}). {breakdown}" + (f" Relevant course content: {'; '.join(graph_facts[:3])}." if graph_facts else ""))
+    return best_course, results, final_exp, df

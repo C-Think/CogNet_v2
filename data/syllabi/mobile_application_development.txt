@@ -1,0 +1,19 @@
+# CURATED typical outline (generic, not institution-specific; replace with your own syllabus for exact results)
+
+Course: Mobile Application Development
+Credit hours: 3
+Topics: mobile platforms; user interface design; layouts and navigation; data storage; networking and apis; sensors and location; testing and publishing
+Week 1: mobile platforms; app lifecycle
+Week 2: user interface design
+Lecture 2: visualization and plot of user interface design
+Week 3: layouts and navigation
+Programming exercise 3: implement layouts and navigation in code
+Week 4: data storage
+Programming exercise 4: implement data storage in code
+Week 5: networking and apis
+Programming exercise 5: implement networking and apis in code
+Week 6: sensors and location
+Lab 6: hands-on laboratory session on sensors and location
+Week 7: testing and publishing
+Project 7: team project applying testing and publishing
+Assessment: assignment, midterm, final exam, project, presentation

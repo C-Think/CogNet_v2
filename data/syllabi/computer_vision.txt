@@ -1,0 +1,23 @@
+# CURATED typical outline (generic, not institution-specific; replace with your own syllabus for exact results)
+
+Course: Computer Vision
+Credit hours: 3
+Topics: image formation; edge and feature detection; image segmentation; camera models; feature matching; object detection with cnns; image classification; video and motion; generative models for images
+Week 1: image formation; filtering
+Lecture 1: visualization and plot of image formation
+Week 2: edge and feature detection
+Lecture 2: visualization and plot of edge and feature detection
+Week 3: image segmentation
+Lecture 3: visualization and plot of image segmentation
+Week 4: camera models; geometry
+Lecture 4: diagram and figure illustrating camera models
+Week 5: feature matching; stereo
+Lecture 5: visualization and plot of feature matching
+Week 6: object detection with cnns
+Programming exercise 6: implement object detection with cnns in code
+Week 7: image classification
+Programming exercise 7: implement image classification in code
+Week 8: video and motion
+Week 9: generative models for images
+Lecture 9: visualization and plot of generative models for images
+Assessment: assignment, midterm, final exam, project

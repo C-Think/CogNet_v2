@@ -1,0 +1,19 @@
+# CURATED typical outline (generic, not institution-specific; replace with your own syllabus for exact results)
+
+Course: Computer Architecture
+Credit hours: 3
+Topics: performance metrics; datapath and control; pipelining; instruction level parallelism; cache memory; virtual memory; multicore and multithreading; gpu and vector architectures; storage and i/o
+Week 1: performance metrics; instruction set design
+Week 2: datapath and control
+Lecture 2: diagram and figure illustrating datapath and control
+Week 3: pipelining; hazards
+Lecture 3: diagram and figure illustrating pipelining
+Week 4: instruction level parallelism
+Week 5: cache memory; memory hierarchy
+Lecture 5: diagram and figure illustrating cache memory
+Week 6: virtual memory
+Week 7: multicore and multithreading
+Week 8: gpu and vector architectures
+Lecture 8: diagram and figure illustrating gpu and vector architectures
+Week 9: storage and i/o
+Assessment: quiz, assignment, midterm, final exam, project

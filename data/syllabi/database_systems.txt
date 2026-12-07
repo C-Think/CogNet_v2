@@ -1,0 +1,20 @@
+# CURATED typical outline (generic, not institution-specific; replace with your own syllabus for exact results)
+
+Course: Database Systems
+Credit hours: 3
+Topics: introduction to databases; entity relationship modeling; relational model; sql queries; database design; indexing; query processing and optimization; transactions; recovery; nosql databases
+Week 1: introduction to databases; data models
+Week 2: entity relationship modeling
+Lecture 2: diagram and figure illustrating entity relationship modeling
+Week 3: relational model; relational algebra
+Week 4: sql queries; joins; subqueries
+Lab 4: hands-on laboratory session on sql queries
+Week 5: database design; normalization
+Week 6: indexing; b-trees
+Lecture 6: diagram and figure illustrating indexing
+Week 7: query processing and optimization
+Week 8: transactions; concurrency control
+Week 9: recovery; logging
+Week 10: nosql databases
+Lab 10: hands-on laboratory session on nosql databases
+Assessment: quiz, assignment, midterm, final exam, lab, project

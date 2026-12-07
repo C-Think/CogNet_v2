@@ -1,0 +1,19 @@
+# CURATED typical outline (generic, not institution-specific; replace with your own syllabus for exact results)
+
+Course: Cloud Computing
+Credit hours: 3
+Topics: cloud models; virtualization and containers; cloud storage and databases; microservices; scalability; cloud security; serverless computing; cost and operations
+Week 1: cloud models; iaas paas saas
+Week 2: virtualization and containers
+Lab 2: hands-on laboratory session on virtualization and containers
+Week 3: cloud storage and databases
+Lab 3: hands-on laboratory session on cloud storage and databases
+Week 4: microservices; apis
+Programming exercise 4: implement microservices in code
+Week 5: scalability; load balancing
+Lecture 5: diagram and figure illustrating scalability
+Week 6: cloud security
+Week 7: serverless computing
+Lab 7: hands-on laboratory session on serverless computing
+Week 8: cost and operations
+Assessment: quiz, assignment, midterm, final exam, project

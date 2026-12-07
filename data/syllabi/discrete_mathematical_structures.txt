@@ -1,0 +1,15 @@
+# CURATED typical outline (generic, not institution-specific; replace with your own syllabus for exact results)
+
+Course: Discrete Mathematical Structures
+Credit hours: 3
+Topics: propositional logic; sets; induction; counting; graph theory; trees; boolean algebra; number theory and cryptography basics
+Week 1: propositional logic; proofs
+Week 2: sets; relations; functions
+Week 3: induction; recursion
+Week 4: counting; permutations; combinations
+Week 5: graph theory
+Lecture 5: diagram and figure illustrating graph theory
+Week 6: trees
+Week 7: boolean algebra
+Week 8: number theory and cryptography basics
+Assessment: quiz, assignment, midterm, final exam

@@ -1,0 +1,25 @@
+# CURATED typical outline (generic, not institution-specific; replace with your own syllabus for exact results)
+
+Course: Artificial Intelligence
+Credit hours: 3
+Topics: intelligent agents; uninformed and informed search; adversarial search; constraint satisfaction problems; propositional and first-order logic; knowledge representation; probabilistic reasoning; markov decision processes; introduction to machine learning; neural networks overview; natural language and computer vision overview; ethics and explainable ai
+Week 1: intelligent agents; problem solving as search
+Week 2: uninformed and informed search; a* heuristics
+Lecture 2: diagram and figure illustrating uninformed and informed search
+Week 3: adversarial search; minimax; alpha-beta pruning
+Week 4: constraint satisfaction problems
+Programming exercise 4: implement constraint satisfaction problems in code
+Week 5: propositional and first-order logic; inference
+Week 6: knowledge representation; ontologies
+Lecture 6: diagram and figure illustrating knowledge representation
+Week 7: probabilistic reasoning; bayesian networks
+Lecture 7: diagram and figure illustrating probabilistic reasoning
+Week 8: markov decision processes; reinforcement learning basics
+Programming exercise 8: implement markov decision processes in code
+Week 9: introduction to machine learning; decision trees
+Programming exercise 9: implement introduction to machine learning in code
+Week 10: neural networks overview
+Lecture 10: visualization and plot of neural networks overview
+Week 11: natural language and computer vision overview
+Week 12: ethics and explainable ai
+Assessment: quiz, assignment, midterm, final exam, project

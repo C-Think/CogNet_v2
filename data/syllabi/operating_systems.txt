@@ -1,0 +1,24 @@
+# CURATED typical outline (generic, not institution-specific; replace with your own syllabus for exact results)
+
+Course: Operating Systems
+Credit hours: 3
+Topics: operating system structure; processes and threads; cpu scheduling; synchronization; deadlocks; memory management; virtual memory; file systems; i/o systems; protection and security; virtualization
+Week 1: operating system structure; system calls
+Week 2: processes and threads
+Programming exercise 2: implement processes and threads in code
+Week 3: cpu scheduling
+Lecture 3: diagram and figure illustrating cpu scheduling
+Week 4: synchronization; semaphores; monitors
+Programming exercise 4: implement synchronization in code
+Week 5: deadlocks
+Lecture 5: diagram and figure illustrating deadlocks
+Week 6: memory management; paging; segmentation
+Lecture 6: diagram and figure illustrating memory management
+Week 7: virtual memory; page replacement
+Lecture 7: diagram and figure illustrating virtual memory
+Week 8: file systems; allocation methods
+Lecture 8: diagram and figure illustrating file systems
+Week 9: i/o systems; disk scheduling
+Week 10: protection and security
+Week 11: virtualization
+Assessment: quiz, assignment, midterm, final exam, lab, project

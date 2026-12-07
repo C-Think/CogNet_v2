@@ -1,0 +1,25 @@
+# CURATED typical outline (generic, not institution-specific; replace with your own syllabus for exact results)
+
+Course: Computer Networks
+Credit hours: 3
+Topics: network models; physical layer; data link layer; medium access; network layer; routing algorithms; transport layer; tcp congestion control; application layer; network security basics; socket programming
+Week 1: network models; osi and tcp/ip layers
+Lecture 1: diagram and figure illustrating network models
+Week 2: physical layer; transmission media
+Week 3: data link layer; error detection; ethernet
+Lecture 3: diagram and figure illustrating data link layer
+Week 4: medium access; wireless lans
+Week 5: network layer; ip addressing; subnetting
+Lab 5: hands-on laboratory session on network layer
+Week 6: routing algorithms; distance vector; link state
+Lecture 6: diagram and figure illustrating routing algorithms
+Week 7: transport layer; tcp and udp
+Lab 7: hands-on laboratory session on transport layer
+Week 8: tcp congestion control; flow control
+Lecture 8: diagram and figure illustrating tcp congestion control
+Week 9: application layer; http; dns; email
+Lab 9: hands-on laboratory session on application layer
+Week 10: network security basics
+Week 11: socket programming
+Programming exercise 11: implement socket programming in code
+Assessment: quiz, assignment, midterm, final exam, lab, project

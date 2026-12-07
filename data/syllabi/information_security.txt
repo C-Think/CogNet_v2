@@ -1,0 +1,16 @@
+# CURATED typical outline (generic, not institution-specific; replace with your own syllabus for exact results)
+
+Course: Information Security
+Credit hours: 3
+Topics: security principles; cryptography; public key cryptography; authentication and access control; network security; web security; malware; security policies and risk management
+Week 1: security principles; threats
+Week 2: cryptography; symmetric encryption
+Week 3: public key cryptography; digital signatures
+Week 4: authentication and access control
+Week 5: network security; firewalls
+Lab 5: hands-on laboratory session on network security
+Week 6: web security; sql injection
+Lab 6: hands-on laboratory session on web security
+Week 7: malware
+Week 8: security policies and risk management
+Assessment: quiz, assignment, midterm, final exam, lab, project

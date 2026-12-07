@@ -1,0 +1,28 @@
+# core app
+streamlit
+langchain
+langchain-openai
+langchain-community
+langchain-core
+langchain-text-splitters
+chromadb
+pypdf
+ddgs
+tenacity
+requests
+beautifulsoup4
+Pillow
+# retrieval upgrade
+rank_bm25                # BM25Retriever
+sentence-transformers    # cross-encoder reranker (BAAI/bge-reranker-base); optional - falls back to hybrid without it
+# data / causal / plots
+numpy
+pandas
+scipy
+scikit-learn
+matplotlib
+networkx                 # drawing only
+# optional
+# neo4j                  # Neo4jGraphStore (not wired in by default)
+# econml                 # only if you want to cross-check the cross-fitted DML against EconML
+pytest

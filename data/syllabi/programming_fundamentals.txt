@@ -1,0 +1,22 @@
+# CURATED typical outline (generic, not institution-specific; replace with your own syllabus for exact results)
+
+Course: Programming Fundamentals
+Credit hours: 3
+Topics: introduction to programming; conditional statements; loops; functions; arrays and strings; pointers; structures; debugging and problem solving
+Week 1: introduction to programming; variables
+Programming exercise 1: implement introduction to programming in code
+Week 2: conditional statements
+Programming exercise 2: implement conditional statements in code
+Week 3: loops
+Programming exercise 3: implement loops in code
+Week 4: functions
+Programming exercise 4: implement functions in code
+Week 5: arrays and strings
+Programming exercise 5: implement arrays and strings in code
+Week 6: pointers
+Programming exercise 6: implement pointers in code
+Week 7: structures; file handling
+Programming exercise 7: implement structures in code
+Week 8: debugging and problem solving
+Lab 8: hands-on laboratory session on debugging and problem solving
+Assessment: quiz, assignment, midterm, final exam, lab

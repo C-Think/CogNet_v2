@@ -36,3 +36,16 @@
     (similarity 0.97), while the fitted model says more visual content RAISES that student's grade (+0.108 per unit).
     Switch back with TIE_BREAK = "style_fit" in cognet/causal/analysis.py. New basis label: "model_tied".
 12. Lab wording: unknown credit hours now read "lab component not specified" instead of "without a lab component".
+
+## Fifth pass: report formatting (cognet/report_rl.py, new)
+13. The PDF is now built with ReportLab (`reportlab` added to requirements.txt). Text and tables flow across pages,
+    every table is left-aligned with wrapped cells, a header row that repeats on each page and zebra striping, and every
+    page has a footer "CogNet Advisor Report · student · course · Page X of Y".
+14. Complete Graph RAG section for EVERY course that has a graph (it was only the recommended course): source and
+    evidence status, graph features with evidence topics, entity counts, the Graph RAG figure, the retrieved facts in
+    retrieval-rank order with their profile-fit score, and the COMPLETE triple table (it was cut at 30 rows).
+15. Retrieval log section (the RAG pipeline log, colour-coded: green usable, amber curated/drafted, red rejected).
+    app.py passes `retrieval_log=list(prep.log)`.
+16. Comparison table now shows all three features, 95% CI, style fit and status (recommended / tied / clearly lower);
+    logical breakdown shows each feature's contribution; the full reasoning trace is included (it was capped at 45 lines).
+17. If ReportLab is missing or fails, `generate_pdf_report` falls back to the old matplotlib report automatically.

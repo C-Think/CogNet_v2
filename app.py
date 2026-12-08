@@ -345,7 +345,7 @@ def main():
                     st.session_state.profile, crs, exp, cg, sf,
                     name, country, degree, semester, university, courses, cf,
                     logo_path=LOGO_PATH if LOGO_PATH and os.path.exists(LOGO_PATH) else None,
-                    graph_store=prep.graph_store)
+                    graph_store=prep.graph_store, retrieval_log=list(prep.log))
                 st.session_state.pdf_buffer = pb
 
                 st.session_state.analysis_started = False

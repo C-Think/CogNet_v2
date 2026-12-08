@@ -21,6 +21,7 @@ pandas
 scipy
 scikit-learn
 matplotlib
+reportlab                # PDF report (flowing layout)
 networkx                 # drawing only
 # optional
 # neo4j                  # Neo4jGraphStore (not wired in by default)

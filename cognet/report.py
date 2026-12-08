@@ -13,7 +13,7 @@ from cognet.viz_graph import draw_cognitive_graph, draw_graphrag, draw_multi_cou
 
 
 # SECTION 12: PDF REPORT
-def generate_pdf_report(profile, comparison_results, explanation, cg, simple_fig,
+def _generate_pdf_report_matplotlib(profile, comparison_results, explanation, cg, simple_fig,
                         student_name, country, degree, semester, university,
                         courses, course_features, logo_path=None, graph_store=None):
     buffer = BytesIO()
@@ -347,3 +347,17 @@ def generate_pdf_report(profile, comparison_results, explanation, cg, simple_fig
 
     buffer.seek(0)
     return buffer
+
+
+def generate_pdf_report(*args, **kwargs):
+    """ReportLab report (flowing layout, full Graph RAG, retrieval log). Falls back to the matplotlib report if
+    ReportLab is missing or fails, so the download button never breaks."""
+    try:
+        from cognet.report_rl import generate_pdf_report as _rl
+        return _rl(*args, **kwargs)
+    except Exception as e:  # noqa: BLE001
+        import warnings
+        warnings.warn(f"ReportLab report failed ({type(e).__name__}: {e}); using the matplotlib report.")
+        kwargs.pop("retrieval_log", None)
+        kwargs.pop("triples_top_k", None)
+        return _generate_pdf_report_matplotlib(*args, **kwargs)

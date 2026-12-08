@@ -23,3 +23,16 @@
 9. `analysis.py` - LLM prompt gets a POLE RULE: it may only credit preferences whose impact part is positive (the
    report praised "your visual preference" while the visual part was -0.049). Lab status also uses graph evidence
    (lab/programming modalities), not only "3+0" credit hours from a drafted outline.
+
+## Third pass (after Student_51 report)
+10. Fallback fix: when #1 and #2 are not separated, style fit now chooses only among courses statistically tied with
+    the best (`p_vs_best >= 0.05`). Before, the course with the LOWEST impact could win on style fit
+    (Theory of Automata +0.0006 over Software Architecture +0.0475). Courses excluded this way are named in the note.
+
+## Fourth pass (after Student_52 report)
+11. Tie-break: among statistically tied courses, the model's PERSONALISED impact now breaks the tie when the data support
+    learning-style matching (joint p < 0.05, personalised effects selected). The theory heuristic 1 - |student - course|
+    is used only when they do not. The two disagreed: Database Systems 'matched' a verbal student on low visual content
+    (similarity 0.97), while the fitted model says more visual content RAISES that student's grade (+0.108 per unit).
+    Switch back with TIE_BREAK = "style_fit" in cognet/causal/analysis.py. New basis label: "model_tied".
+12. Lab wording: unknown credit hours now read "lab component not specified" instead of "without a lab component".

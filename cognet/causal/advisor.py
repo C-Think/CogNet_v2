@@ -231,6 +231,18 @@ class CausalAdvisor:
                              for k, t in enumerate(T_COLS)))
             diff, se = float(d @ tau), float(np.sqrt(max(var, 1e-12)))
             out.loc[i, ["diff_vs_next", "diff_se", "diff_p"]] = [diff, se, float(2 * (1 - self._d.cdf(abs(diff) / se)))]
+        # every course vs the BEST one: the fallback may only choose among courses the data cannot tell apart from it
+        out["diff_vs_best"], out["p_vs_best"] = 0.0, 1.0
+        a0 = out.loc[0, "course"]
+        for i in range(1, len(out)):
+            b = out.loc[i, "course"]
+            d = np.array([course_features[a0][t] - course_features[b][t] for t in T_COLS])
+            var = float(d @ cov_tau @ d) + float(sum(
+                tau[k] ** 2 * (sd.get(a0, {}).get(t, 0.0) ** 2 + sd.get(b, {}).get(t, 0.0) ** 2)
+                for k, t in enumerate(T_COLS)))
+            diff, se = float(d @ tau), float(np.sqrt(max(var, 1e-12)))
+            out.loc[i, ["diff_vs_best", "p_vs_best"]] = [diff, float(2 * (1 - self._d.cdf(abs(diff) / se)))]
+        out["tied_with_best"] = out["p_vs_best"] >= alpha
         distinguishable = bool(len(out) > 1 and out.loc[0, "diff_p"] < alpha)
         return out, distinguishable
 

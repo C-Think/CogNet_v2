@@ -210,6 +210,7 @@ def overlay_spec(profile: Dict[str, float], course_features: Dict, comparison_re
     basis = (comparison_results.get(best_course, {}) or {}).get("basis", "")
     note = {"causal": "Paired test separates the courses: ranked on expected grade.",
             "fslsm_fit": "Impacts not separated (paired test): ranked on learning-style fit.",
+            "model_tied": "Top impacts not clearly separated: highest personalised estimate shown; alternatives are tied.",
             "single": "One course entered: no comparison.",
             "evidence_only": "Courses without course-content evidence were not eligible."}.get(basis, "")
     return {"nodes": nodes, "edges": edges, "pos": pos,

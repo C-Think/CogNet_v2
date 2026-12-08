@@ -10,6 +10,7 @@ Differences from the 2 Dec version
 Return contract is unchanged: (best_course, results, explanation, df).
 """
 import json
+import re
 import os
 from typing import Dict, Optional
 
@@ -27,6 +28,11 @@ from cognet.dataprep import load_and_clean, real_only
 from cognet.graph.store import graph_retrieve, graph_features
 from cognet.sources import detect_course_source, get_course_content_comparison, get_learning_resources
 from cognet.utils import safe_llm_call
+
+
+# Tie-break among statistically tied courses: "model" (personalised causal estimate; default when matching is
+# supported by the data) or "style_fit" (theory-based 1 - |student - course| similarity, always).
+TIE_BREAK = "model"
 
 
 @st.cache_resource(show_spinner="Fitting causal model on the dataset (first run only)...")
@@ -161,7 +167,20 @@ def get_comparative_analysis(profile, course_features, llm, student_country="Pak
     elif distinguishable:
         best_course, basis = str(table.loc[0, "course"]), "causal"
     else:
-        best_course, basis = max(pool, key=lambda c: results[c]["fit_score"]), "fslsm_fit"
+        # Style fit only breaks ties among courses NOT significantly worse than the top course. Before this, a course
+        # with a clearly lower predicted impact could win on style fit alone (Student_51: +0.0006 beat +0.0475).
+        tied = [str(c) for c in table.loc[table["tied_with_best"], "course"]]
+        # When the data SUPPORT learning-style matching (joint p < 0.05 and personalised effects selected), the model's
+        # personalised impact already is the data-driven style fit, so it breaks the tie. The theory heuristic
+        # (1 - |student - course|) is used only when the data do not support matching; otherwise the two can
+        # disagree (Student_52: a low-visual course 'matched' a verbal student, while the model says more visual
+        # content raises that student's grade).
+        if TIE_BREAK == "model" and matching_supported and getattr(model, "use_gamma_", False):
+            best_course, basis = max(tied, key=lambda c: results[c]["ite"]), "model_tied"
+        else:
+            best_course, basis = max(tied, key=lambda c: results[c]["fit_score"]), "fslsm_fit"
+        for c in results:
+            results[c]["tied_with_best"] = c in tied
     for c in results:
         results[c]["basis"] = basis
         results[c]["distinguishable"] = distinguishable
@@ -174,10 +193,14 @@ def get_comparative_analysis(profile, course_features, llm, student_country="Pak
                "visual-heavy (theory with diagrams, visual aids)" if v > .7 else
                "structured (well-organised, step-by-step)" if s > .7 else "balanced in content delivery")
         cr = f.get("credit_hours", "Unknown")
-        return nat, ("with a lab component" if str(cr).endswith("+1") else "without a lab component"), cr
+        crs = str(cr).strip()
+        lab_txt = ("with a lab component" if crs.endswith("+1") else
+                   "without a separate lab credit" if re.fullmatch(r"\d+\s*\+\s*0", crs) else
+                   "lab component not specified")
+        return nat, lab_txt, cr
 
     nat, lab, cred = describe(bf)
-    if graph_store is not None and lab.startswith("without"):
+    if graph_store is not None and not lab.startswith("with a lab"):
         try:   # credit hours like "3+0" come from a drafted outline; lab/programming modalities in the graph override it
             hands = any(set(graph_store.modalities(t)) & {"lab", "programming", "hands-on", "practical", "workshop"}
                         for t in graph_store.topics(best_course))
@@ -203,10 +226,21 @@ def get_comparative_analysis(profile, course_features, llm, student_country="Pak
     elif basis == "evidence_only":
         note = ("Only one course had usable course-content evidence; the others had no evidence about how they are "
                 "taught, so they were not eligible to be recommended.")
+    elif basis == "model_tied":
+        _excl = [str(c) for c in table.loc[~table["tied_with_best"], "course"]]
+        note = (f"{best_course} has the highest predicted grade impact for your profile, which already includes the "
+                f"learning-style matching learned from the data (joint p = {fmt_p(joint_p)}). However, the difference from "
+                f"the next course is not statistically clear (paired test p = {fmt_p(float(table.loc[0, 'diff_p']))}), "
+                f"so {', '.join(c for c in tied if c != best_course) or 'the other courses'} are reasonable alternatives "
+                f"and course content should guide the final choice. "
+                + (f"Excluded because their predicted impact is clearly lower: {', '.join(_excl)}." if _excl else ""))
     else:
+        _excl = [str(c) for c in table.loc[~table["tied_with_best"], "course"]]
         note = (f"The data do not separate the top courses on expected grade (paired difference test p = "
-                f"{fmt_p(float(table.loc[0, 'diff_p']))}). The recommendation therefore uses how well each course matches "
-                f"your learning-style profile. "
+                f"{fmt_p(float(table.loc[0, 'diff_p']))}). Among the courses that are statistically tied with the best "
+                f"one ({', '.join(tied)}), the recommendation uses how well each course matches your learning-style "
+                f"profile. "
+                + (f"Excluded because their predicted impact is clearly lower: {', '.join(_excl)}. " if _excl else "")
                 + (f"In this dataset, learning-style matching does change course effects (joint p = {fmt_p(joint_p)})."
                    if matching_supported else
                    f"This is a theory-based criterion: in this dataset the evidence that learning-style matching "

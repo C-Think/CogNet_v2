@@ -48,3 +48,25 @@ def test_student_fixed_effects_remove_unobserved_ability():
 def test_polarity_follows_data():
     m = CausalAdvisor(n_estimators=60).fit(_panel(gamma_struct_global=0.4))
     assert match.set_struct_polarity_from_model(m) == "global"
+
+
+def test_fallback_never_picks_a_clearly_worse_course():
+    m = CausalAdvisor(n_estimators=60).fit(_panel())
+    prof = dict(zip(X_COLS, [0.2, 0.15, 0.3, 0.3]))
+    feats = {"SAD": {"C_vis": 0.5, "C_prac": 0.8, "C_struct": 0.8},
+             "PDC": {"C_vis": 0.2, "C_prac": 0.8, "C_struct": 0.8},
+             "ToA": {"C_vis": 0.5, "C_prac": 0.3, "C_struct": 0.3}}
+    sd = {c: {t: 0.10 for t in T_COLS} for c in feats}
+    tab, dist = m.recommend(prof, feats, feature_sd=sd)
+    tied = set(tab.loc[tab.tied_with_best, "course"])
+    assert tab.loc[0, "course"] in tied and "ToA" not in tied
+
+
+def test_model_tiebreak_prefers_personalised_estimate_over_similarity():
+    """Verbal student, but the fitted tau for visual content is positive: the model must not pick the low-visual
+    course just because it is 'similar' to the student (Student_52 case)."""
+    m = CausalAdvisor(n_estimators=60).fit(_panel(beta=(0.12, 0.10, 0.05)))
+    prof = dict(zip(X_COLS, [0.27, 0.32, 0.36, 0.14]))
+    feats = {"CN": {"C_vis": 0.65, "C_prac": 0.75, "C_struct": 0.8}, "DB": {"C_vis": 0.30, "C_prac": 0.70, "C_struct": 0.85}}
+    tab, _ = m.recommend(prof, feats, feature_sd={c: {t: 0.10 for t in T_COLS} for c in feats})
+    assert tab.loc[0, "course"] == "CN"

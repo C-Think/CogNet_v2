@@ -106,6 +106,14 @@ def load_and_clean(path: str, id_batch_threshold: int = 20) -> Tuple[pd.DataFram
     df["id_batch_suspect"] = df["id_rows"] >= id_batch_threshold
     diag["rows_in_batch_ids"] = int(df["id_batch_suspect"].sum())
 
+    # 5b. collection rule: one student ID may enter MANY courses, but each (ID, course) pair only once
+    key = df["group_id"] + "|" + df["course_taken"].astype(str).str.lower().str.replace(r"\s+", " ", regex=True).str.strip()
+    dup = key.duplicated(keep="first")
+    diag["duplicate_id_course_rows_dropped"] = int(dup.sum())
+    df = df.loc[~dup].copy()
+    g = df.groupby("group_id").size()
+    diag["students_with_multiple_courses"] = int((g > 1).sum())
+
     # 6. is_real flag (fill this yourself: True = collected from real students)
     if "is_real" not in df.columns:
         df["is_real"] = np.nan

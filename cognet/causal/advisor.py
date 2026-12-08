@@ -20,7 +20,7 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 from sklearn.ensemble import HistGradientBoostingRegressor, RandomForestRegressor
-from sklearn.model_selection import KFold
+from sklearn.model_selection import KFold, GroupKFold
 
 T_COLS = ["C_vis", "C_prac", "C_struct"]
 X_COLS = ["visual", "sensing", "active", "global"]
@@ -90,9 +90,17 @@ class CausalAdvisor:
         self.n_splits, self.seed, self.n_estimators = n_splits, seed, n_estimators
 
     # ---------- fitting ----------
-    def _nuisance_oof(self, Z, Y, T):
+    def _nuisance_oof(self, Z, Y, T, groups=None):
+        """Cross-fitting. With `groups` (student IDs) all rows of one student fall in the same fold, so a student's
+        other courses never help predict that student's own residual (no leakage across repeated entries)."""
         Yh, Th = np.zeros_like(Y), np.zeros_like(T)
-        for tr, te in KFold(self.n_splits, shuffle=True, random_state=self.seed).split(Z):
+        if groups is not None and len(pd.unique(groups)) >= self.n_splits:
+            codes = pd.factorize(pd.Series(groups).astype(str))[0]
+            order = np.random.RandomState(self.seed).permutation(codes.max() + 1)   # shuffle students, deterministic
+            splits = GroupKFold(self.n_splits).split(Z, groups=order[codes])
+        else:
+            splits = KFold(self.n_splits, shuffle=True, random_state=self.seed).split(Z)
+        for tr, te in splits:
             Yh[te] = _gbm(self.seed).fit(Z[tr], Y[tr]).predict(Z[te])
             Th[te] = _rf(self.seed, self.n_estimators).fit(Z[tr], T[tr]).predict(Z[te])   # multi-output RF
         return Yh, Th
@@ -104,10 +112,13 @@ class CausalAdvisor:
         X = df[X_COLS].to_numpy(float)
         Z = df[X_COLS + W_COLS].to_numpy(float)
         self.xbar_, self.tbar_ = X.mean(0), T.mean(0)
-        Yh, Th = self._nuisance_oof(Z, Y, T)
+        grp = df["group_id"].to_numpy() if "group_id" in df.columns else None
+        Yh, Th = self._nuisance_oof(Z, Y, T, grp)
         self.Yr_, self.Tr_ = Y - Yh, T - Th
         self.Xc_ = X - self.xbar_
         D = _design(self.Tr_, self.Xc_)
+        if cluster_col is None and "group_id" in df.columns and df["group_id"].duplicated().any():
+            cluster_col = "group_id"                         # repeated students -> cluster-robust SEs by student
         if cluster_col is not None and cluster_col in df.columns:
             self.theta_, self.cov_, self.resid_, G = _cluster_cov(D, self.Yr_, df[cluster_col].values)
             self._d = stats.t(df=max(G - 1, 1))            # t with G-1 d.o.f. for few clusters
@@ -384,8 +395,14 @@ class CausalAdvisor:
 
 def train_test_report(df: pd.DataFrame, test_size=0.2, seed=0, n_estimators: int = 150,
                       cluster_col: Optional[str] = None) -> Dict:
-    idx = np.random.default_rng(seed).permutation(len(df))
-    cut = int(len(df) * (1 - test_size))
-    tr, te = df.iloc[idx[:cut]], df.iloc[idx[cut:]]
+    rng = np.random.default_rng(seed)
+    if "group_id" in df.columns:                      # hold out whole students: no student in both train and test
+        ids = pd.unique(df["group_id"]); ids = ids[rng.permutation(len(ids))]
+        test_ids = set(ids[int(len(ids) * (1 - test_size)):])
+        m = df["group_id"].isin(test_ids).to_numpy()
+        tr, te = df[~m], df[m]
+    else:
+        idx = rng.permutation(len(df)); cut = int(len(df) * (1 - test_size))
+        tr, te = df.iloc[idx[:cut]], df.iloc[idx[cut:]]
     model = CausalAdvisor(seed=seed, n_estimators=n_estimators).fit(tr, cluster_col)
     return model.holdout_eval(te)

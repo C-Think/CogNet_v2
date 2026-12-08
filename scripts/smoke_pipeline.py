@@ -46,7 +46,7 @@ import cognet.causal.analysis as an
 an.safe_llm_call = lambda chain, d: (_ for _ in ()).throw(RuntimeError("no llm"))
 
 profile = {'visual':.85,'sensing':.4,'active':.6,'global':.5,'verbal':.15,'intuitive':.6,'reflective':.4,'sequential':.5}
-cf = {"Artificial Intelligence": {"C_vis":.8,"C_prac":.3,"C_struct":.5,"credit_hours":"3+0","source_url":"https://x.edu.pk/ai.pdf"},
+cf = {"Artificial Intelligence": {"C_vis":.8,"C_prac":.3,"C_struct":.5,"credit_hours":"3+0","source_url":"https://x.edu.pk/ai.pdf","no_signal":True},
       "Computer Networks": {"C_vis":.4,"C_prac":.7,"C_struct":.8,"credit_hours":"3+1","source_url":"Semantic estimation (no content found)"},
       "Data Science": {"C_vis":.6,"C_prac":.5,"C_struct":.6,"credit_hours":"3+1","source_url":"Fallback"}}
 bc, res, exp, df = get_comparative_analysis(profile, cf, LLM(), "Pakistan", None, prior_gpa=3.2)
@@ -67,5 +67,6 @@ from cognet.viz_graph import draw_cognitive_graph, draw_graphrag
 f2 = draw_cognitive_graph(cg, res, profile, "t")
 f3 = draw_graphrag(store, bc, profile)
 print("graph figs:", f2 is not None, f3 is not None)
+if os.environ.get("SAVE_FIGS"): f1.savefig(os.environ["SAVE_FIGS"]+"/overlay.png", dpi=110); f2.savefig(os.environ["SAVE_FIGS"]+"/cog.png", dpi=110)
 buf = generate_pdf_report(profile, res, exp, cg, f1, "Student", "Pakistan", "BS Computer Science", 2026, "", list(cf), cf)
 print("pdf bytes:", len(buf.getvalue() if hasattr(buf,'getvalue') else buf))

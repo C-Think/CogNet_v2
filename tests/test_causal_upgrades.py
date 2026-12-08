@@ -1,0 +1,50 @@
+"""Checks for the Dec-08 causal upgrades: paired ranking test, within-student robustness, polarity sync."""
+import os, sys
+import numpy as np
+import pandas as pd
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from cognet.causal.advisor import CausalAdvisor, fixed_effects_robustness, T_COLS, X_COLS
+from cognet.causal import match
+
+
+def _panel(n_students=1000, k=4, seed=0, beta=(0.10, 0.10, 0.10), confound=0.0, gamma_struct_global=0.2):
+    r = np.random.default_rng(seed)
+    sid = np.repeat(np.arange(n_students), k)
+    X = np.repeat(r.uniform(0, 1, (n_students, 4)), k, 0)
+    ability = np.repeat(r.normal(0, 1, n_students), k)                  # UNOBSERVED
+    gpa = np.clip(2.8 + 0.3 * ability + r.normal(0, .2, len(sid)) * 0, 1.5, 4)
+    T = np.clip(r.uniform(0.1, 0.9, (len(sid), 3)) + confound * ability[:, None] * 0.1, 0, 1)
+    tau_s = beta[2] + gamma_struct_global * (X[:, 3] - 0.5)
+    y = (0.3 + 0.08 * ability + beta[0] * T[:, 0] + beta[1] * T[:, 1] + tau_s * T[:, 2] + r.normal(0, .08, len(sid)))
+    df = pd.DataFrame(X, columns=X_COLS)
+    df["prior_gpa"] = 2.8 + 0.01 * r.normal(size=len(sid))            # GPA does NOT capture ability here
+    df[T_COLS] = T
+    df["final_grade"] = y
+    df["group_id"] = sid.astype(str)
+    df["course_taken"] = np.tile([f"c{i}" for i in range(k)], n_students)
+    return df
+
+
+def test_paired_test_separates_when_marginal_cis_overlap():
+    m = CausalAdvisor(n_estimators=60).fit(_panel())
+    prof = dict(zip(X_COLS, [0.5, 0.5, 0.5, 0.5]))
+    feats = {"A": {"C_vis": 0.5, "C_prac": 0.62, "C_struct": 0.6}, "B": {"C_vis": 0.5, "C_prac": 0.5, "C_struct": 0.6}}
+    tab, dist = m.recommend(prof, feats)
+    a, b = tab.iloc[0], tab.iloc[1]
+    assert a.course == "A" and dist
+    noisy, dist2 = m.recommend(prof, feats, feature_sd={c: {t: 0.3 for t in T_COLS} for c in feats})
+    assert not dist2                                     # large extraction noise must block a causal claim
+
+
+def test_student_fixed_effects_remove_unobserved_ability():
+    df = _panel(confound=3.0, beta=(0.0, 0.0, 0.0), gamma_struct_global=0.0)
+    fe = fixed_effects_robustness(df)
+    pooled = fe[(fe.specification.str.startswith("pooled")) & (fe.term == "beta[C_vis]")].iloc[0]
+    within = fe[(fe.specification == "student fixed effects") & (fe.term == "beta[C_vis]")].iloc[0]
+    assert pooled.p < 0.01                               # pooled is fooled by ability
+    assert abs(within.coef) < 3 * within.se + 0.01       # within-student recovers the true zero
+
+
+def test_polarity_follows_data():
+    m = CausalAdvisor(n_estimators=60).fit(_panel(gamma_struct_global=0.4))
+    assert match.set_struct_polarity_from_model(m) == "global"

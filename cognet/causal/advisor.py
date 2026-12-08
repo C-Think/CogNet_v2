@@ -202,16 +202,36 @@ class CausalAdvisor:
         z = self._d.ppf(1 - alpha / 2)
         return m, m - z * se, m + z * se
 
-    def recommend(self, profile: Dict[str, float], course_features: Dict[str, Dict[str, float]]):
-        """Rank by LOWER confidence bound. `distinguishable` tells the app whether the causal
-        evidence actually separates #1 from #2; if not, fall back to FSLSM-fit and say so."""
+    def recommend(self, profile: Dict[str, float], course_features: Dict[str, Dict[str, float]],
+                  feature_sd: Optional[Dict[str, Dict[str, float]]] = None, alpha: float = 0.05):
+        """Rank by expected impact and test #1 vs #2 with a PAIRED difference test.
+
+        Why not "do the two 95% intervals overlap?": both impacts use the SAME estimated tau, so their errors are
+        strongly positively correlated. The right quantity is the difference (f1 - f2) . tau, whose variance is
+        d' Cov(tau) d. Overlapping marginal intervals do not imply a non-significant difference (Schenker & Gentleman
+        2001), so the old rule almost always fell back to style-fit.
+        feature_sd: optional per-course measurement SD of the RAG/LLM course features (e.g. vote spread / 1.693).
+        It is added as  sum_k tau_k^2 (sd1_k^2 + sd2_k^2), so noisy syllabus extraction widens the test honestly."""
         x = np.array([profile[c] for c in X_COLS])
+        G = self._G(x)
+        tau = G @ self.theta_
+        cov_tau = G @ self.cov_ @ G.T
         rows = []
         for name, f in course_features.items():
-            m, lo, hi = self.impact(x, f)
+            m, lo, hi = self.impact(x, f, alpha=alpha)
             rows.append({"course": name, "impact": m, "ci_low": lo, "ci_high": hi})
-        out = pd.DataFrame(rows).sort_values("ci_low", ascending=False).reset_index(drop=True)
-        distinguishable = bool(len(out) > 1 and out.loc[0, "ci_low"] > out.loc[1, "ci_high"])
+        out = pd.DataFrame(rows).sort_values("impact", ascending=False).reset_index(drop=True)
+        out["diff_vs_next"], out["diff_se"], out["diff_p"] = np.nan, np.nan, np.nan
+        sd = feature_sd or {}
+        for i in range(len(out) - 1):
+            a, b = out.loc[i, "course"], out.loc[i + 1, "course"]
+            d = np.array([course_features[a][t] - course_features[b][t] for t in T_COLS])
+            var = float(d @ cov_tau @ d)
+            var += float(sum(tau[k] ** 2 * (sd.get(a, {}).get(t, 0.0) ** 2 + sd.get(b, {}).get(t, 0.0) ** 2)
+                             for k, t in enumerate(T_COLS)))
+            diff, se = float(d @ tau), float(np.sqrt(max(var, 1e-12)))
+            out.loc[i, ["diff_vs_next", "diff_se", "diff_p"]] = [diff, se, float(2 * (1 - self._d.cdf(abs(diff) / se)))]
+        distinguishable = bool(len(out) > 1 and out.loc[0, "diff_p"] < alpha)
         return out, distinguishable
 
     # ---------- reporting / tests ----------
@@ -391,6 +411,61 @@ class CausalAdvisor:
                               "mean_predicted": float(taus[m, k].mean()), "observed_slope": slope})
         out["calibration"] = pd.DataFrame(calib, columns=["treatment", "tau_tercile", "mean_predicted", "observed_slope"])
         return out
+
+
+def fixed_effects_robustness(df: pd.DataFrame) -> pd.DataFrame:
+    """Design-based robustness for the manuscript. Each Student_ID has several courses, so the SAME student can be
+    compared with themself across courses (within-student / student fixed effects). This removes every stable
+    student trait (ability, motivation, prior GPA, the FSLSM profile itself), observed or not, which is a much stronger
+    answer to 'unobserved confounding' than adding covariates. Adding course fixed effects further removes course
+    difficulty, so only variation of the same course across offerings/universities identifies the effects.
+
+    Rows: pooled (current DML-style specification, OLS form), student FE, student + course FE.
+    Columns: average effects beta_k and the FSLSM matching interactions gamma, student-clustered SEs."""
+    if "group_id" not in df.columns:
+        raise ValueError("needs group_id (student) to compute within-student estimates")
+    y = df["final_grade"].to_numpy(float)
+    T = df[T_COLS].to_numpy(float)
+    Xc = df[X_COLS].to_numpy(float) - df[X_COLS].to_numpy(float).mean(0)
+    D = _design(T, Xc)
+    g = df["group_id"].astype(str).to_numpy()
+
+    def dm(a):
+        a = pd.DataFrame(a)
+        return (a - a.groupby(g).transform("mean")).to_numpy(float)
+
+    def fit(cols, yy):
+        Xm = np.column_stack(cols)
+        xtx = np.linalg.pinv(Xm.T @ Xm)
+        b = xtx @ Xm.T @ yy
+        e = yy - Xm @ b
+        codes = pd.factorize(g)[0]
+        S = np.zeros((codes.max() + 1, Xm.shape[1]))
+        np.add.at(S, codes, Xm * e[:, None])
+        G_ = codes.max() + 1
+        c = G_ / max(G_ - 1, 1)
+        return b, np.sqrt(np.diag(c * xtx @ (S.T @ S) @ xtx))
+
+    names = _param_names()
+    matched_idx = [names.index(f"gamma[{t} x {p}]") for t, p in MATCHED.items()]
+    keep = list(range(3)) + matched_idx
+    specs = {}
+    b, s = fit([np.ones(len(y)), df[X_COLS + W_COLS].to_numpy(float), D], y)
+    off = 1 + len(X_COLS) + len(W_COLS)
+    specs["pooled (profile + GPA controls)"] = (b[off:off + D.shape[1]], s[off:off + D.shape[1]])
+    yw, Dw = dm(y).ravel(), dm(D)
+    specs["student fixed effects"] = fit([Dw], yw)
+    if "course_taken" in df.columns and df["course_taken"].nunique() > 1:
+        C = pd.get_dummies(df["course_taken"].astype(str), drop_first=True).to_numpy(float)
+        b, s = fit([Dw, dm(C)], yw)
+        specs["student + course fixed effects"] = (b[:D.shape[1]], s[:D.shape[1]])
+    rows = []
+    for spec, (b, s) in specs.items():
+        for i in keep:
+            z = b[i] / s[i]
+            rows.append({"specification": spec, "term": names[i], "coef": float(b[i]), "se": float(s[i]),
+                         "p": float(2 * (1 - stats.norm.cdf(abs(z))))})
+    return pd.DataFrame(rows)
 
 
 def train_test_report(df: pd.DataFrame, test_size=0.2, seed=0, n_estimators: int = 150,

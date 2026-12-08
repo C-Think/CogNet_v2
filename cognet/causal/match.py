@@ -10,7 +10,25 @@ to flip this if your dataset defines C_struct the other way round.
 """
 from typing import Dict
 
-STRUCT_POLARITY = "sequential"
+STRUCT_POLARITY = "sequential"          # theory default (Felder-Silverman)
+POLARITY_SOURCE = "theory default"
+
+
+def set_struct_polarity_from_model(model, alpha: float = 0.05) -> str:
+    """Keep the style-fit heuristic consistent with the FITTED causal model.
+    The causal layer estimates gamma[C_struct x global]: positive and significant means structured courses help
+    GLOBAL learners more in this dataset; negative and significant means they help SEQUENTIAL learners. If the data
+    are silent (p >= alpha) the theory default is kept. Without this, the fallback ranking and the causal model can
+    disagree in sign, and the report contradicts itself."""
+    global STRUCT_POLARITY, POLARITY_SOURCE
+    try:
+        row = model.coef_table().loc["gamma[C_struct x global]"]
+        if row.p < alpha:
+            STRUCT_POLARITY = "global" if row.coef > 0 else "sequential"
+            POLARITY_SOURCE = f"data (gamma = {row.coef:+.3f}, p = {row.p:.3g})"
+    except Exception:
+        pass
+    return STRUCT_POLARITY
 
 
 def style_match(profile: Dict[str, float], feats: Dict[str, float]) -> Dict[str, float]:

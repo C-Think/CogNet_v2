@@ -19,7 +19,8 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_core.output_parsers import StrOutputParser
 from langchain_core.prompts import ChatPromptTemplate
 
-from cognet.causal.match import style_match
+from cognet.causal.match import style_match, set_struct_polarity_from_model
+import cognet.causal.match as _match
 from cognet.causal.advisor import CausalAdvisor, T_COLS, X_COLS, train_test_report
 from cognet.config import DATA_PATH
 from cognet.dataprep import load_and_clean, real_only
@@ -52,6 +53,7 @@ def get_comparative_analysis(profile, course_features, llm, student_country="Pak
     except Exception as e:
         st.error(f"Could not fit the causal model: {e}")
         st.stop()
+    set_struct_polarity_from_model(model)
 
     # ---------- diagnostics ----------
     with st.expander("🔍 Dataset Diagnostic Information", expanded=False):
@@ -82,24 +84,34 @@ def get_comparative_analysis(profile, course_features, llm, student_country="Pak
     c1, c2, c3 = st.columns(3)
     c1.metric("Grade model R² (held-out students)", f"{r2_out:.1%}")
     c2.metric("Added by course features (R-score)", f"{r_zero:+.3f}")
-    c3.metric("Style-matching effect (joint p)", f"{joint_p:.2f}")
+    fmt_p = lambda p: "< 0.001" if p < 0.001 else f"{p:.3f}"
+    c3.metric("Style-matching effect (joint p)", fmt_p(joint_p))
     if not getattr(model, "use_gamma_", True):
         st.caption("Course effects are not personalised by learning style: cross-validation found no out-of-sample "
                    "gain from doing so, so the same course effects apply to every profile.")
-    if ruled_out:
+    tau_all = model.coef_table()
+    effects_detected = bool(placebo["perm_p"] < 0.05 and (tau_all.loc[[f"beta[{t}]" for t in T_COLS], "p"] < 0.05).any())
+    matching_supported = bool(joint_p < 0.05)
+    if effects_detected:
+        st.success(f"Course-content effects are detected: shuffled-treatment placebo p = {fmt_p(placebo['perm_p'])}, "
+                   f"held-out R-score {r_zero:+.3f} (vs constant-effect model {r_const:+.3f}). "
+                   + ("Learning-style matching changes these effects (joint p = " + fmt_p(joint_p) + ")."
+                      if matching_supported else "No evidence that learning-style matching changes them."))
+    elif ruled_out:
         st.info("How to read this: your predicted grade is driven mainly by prior GPA and your own learning-style "
                 f"scores (the model explains about {r2_out:.0%} of grade variation on held-out students). Differences "
                 "between courses in visual, practical or structured content change the expected grade by less than "
                 "±0.02 per 0.2 difference (larger effects are statistically ruled out), so course impacts are shown "
                 "with intervals and courses are only ranked on them when the intervals separate.")
     else:
-        st.warning("The data cannot rule out sizeable course-content effects, and the held-out R-score is "
-                   f"{r_zero:+.3f}. Treat course impacts as uncertain.")
+        st.warning("Course-content effects are neither detected nor ruled out (held-out R-score "
+                   f"{r_zero:+.3f}). Treat course impacts as uncertain.")
+    st.caption(f"Structured-course polarity used for style fit: {_match.STRUCT_POLARITY} ({_match.POLARITY_SOURCE}).")
     tau = model.tau(x)
     st.caption("Estimated effect on final grade of +1.0 in each course feature (this profile): "
                + " | ".join(f"{t}: {tau.loc[t, 'tau']:+.3f} [{tau.loc[t, 'lo']:+.3f}, {tau.loc[t, 'hi']:+.3f}]"
                             for t in T_COLS)
-               + f" | placebo p = {placebo['perm_p']:.3f} | FSLSM-modification joint p = {joint_p:.3f}")
+               + f" | placebo p = {fmt_p(placebo['perm_p'])} | FSLSM-modification joint p = {fmt_p(joint_p)}")
 
     # ---------- per-course estimates ----------
     ref = dict(zip(T_COLS, model.tbar_))
@@ -135,7 +147,15 @@ def get_comparative_analysis(profile, course_features, llm, student_country="Pak
     pool = elig if elig else list(results)
     for c in results:
         results[c]["has_evidence"] = c in elig
-    table, distinguishable = model.recommend(profile, {c: feats_clean[c] for c in pool})
+    def _feat_sd(f):
+        # 3 LLM votes: range / 1.693 estimates the SD (d2 constant, n = 3). Curated/semantic features have no votes,
+        # so they get a conservative default. Tune DEFAULT_FEATURE_SD after a test-retest check of the extractor.
+        spread = f.get("spread") or {}
+        if spread:
+            return {t: max(0.03, float(spread.get(t, 0.0)) / 1.693) for t in T_COLS}
+        return {t: 0.10 for t in T_COLS}
+    feat_sd = {c: _feat_sd(course_features[c]) for c in pool}
+    table, distinguishable = model.recommend(profile, {c: feats_clean[c] for c in pool}, feature_sd=feat_sd)
     if len(results) == 1 or len(pool) == 1:
         best_course, basis = pool[0], "single" if len(results) == 1 else "evidence_only"
     elif distinguishable:
@@ -165,18 +185,23 @@ def get_comparative_analysis(profile, course_features, llm, student_country="Pak
                  f"(95% interval {lo:+.4f} to {hi:+.4f}; parts: {parts_txt}). "
                  f"3. Predicted grade = {best['predicted_grade']:.3f}.")
     if basis == "causal":
-        note = ("The estimated grade impacts separate this course from the others (95% intervals do not "
-                "overlap), so the recommendation follows expected grade.")
+        r0 = table.loc[0]
+        note = (f"The estimated grade impacts separate this course from the next best "
+                f"(difference {r0.diff_vs_next:+.4f}, paired test p = {fmt_p(r0.diff_p)}, including syllabus-extraction "
+                f"noise), so the recommendation follows expected grade.")
     elif basis == "single":
         note = "Only one course was entered, so no comparison was possible."
     elif basis == "evidence_only":
         note = ("Only one course had usable course-content evidence; the others had no evidence about how they are "
                 "taught, so they were not eligible to be recommended.")
     else:
-        note = (f"The data do not separate the courses on expected grade (95% intervals overlap). The "
-                f"recommendation therefore uses how well each course matches your learning-style profile, "
-                f"which is a theory-based criterion: in this dataset the evidence that learning-style "
-                f"matching changes grades is weak (joint p = {joint_p:.2f}).")
+        note = (f"The data do not separate the top courses on expected grade (paired difference test p = "
+                f"{fmt_p(float(table.loc[0, 'diff_p']))}). The recommendation therefore uses how well each course matches "
+                f"your learning-style profile. "
+                + (f"In this dataset, learning-style matching does change course effects (joint p = {fmt_p(joint_p)})."
+                   if matching_supported else
+                   f"This is a theory-based criterion: in this dataset the evidence that learning-style matching "
+                   f"changes grades is weak (joint p = {fmt_p(joint_p)})."))
     profile_text = (f"Visual: {profile['visual']:.2f}, Sensing: {profile['sensing']:.2f}, "
                     f"Active: {profile['active']:.2f}, Global: {profile['global']:.2f}")
     graph_facts = []
@@ -200,8 +225,9 @@ def get_comparative_analysis(profile, course_features, llm, student_country="Pak
                 f"Resources:\n{res_text}\n\n"
                 "Write a clear, layman-friendly explanation (6-8 sentences). If graph facts are given, name two or three specific topics or delivery modes from them that fit this student's learning style. Do not use the words ITE or CATE; "
                 "say 'predicted grade impact'. Include the logical breakdown so the student sees how the grade "
-                "was computed. Say plainly that the impact is small compared with the uncertainty, and that "
-                "the course content fit matters as much as the number. Do not overstate certainty. "
+                "was computed. Describe the size of the impact relative to its interval exactly as the HONEST SUMMARY "
+                "says (do not call it small or weak unless the summary does), and say that course content fit "
+                "matters as well as the number. Do not overstate certainty. "
                 "Be encouraging and transparent. Do not use markdown or asterisks.")),
             HumanMessage(content=f"Results: {json.dumps({k: {kk: vv for kk, vv in v.items() if kk in ('ite','ite_ci','predicted_grade','fit_score')} for k, v in results.items()}, default=float)}")])
         final_exp = safe_llm_call(prompt | llm | StrOutputParser(), {})

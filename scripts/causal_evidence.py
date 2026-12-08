@@ -5,7 +5,7 @@ import os, sys
 import numpy as np, pandas as pd
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from cognet.dataprep import load_and_clean, real_only
-from cognet.causal.advisor import CausalAdvisor, train_test_report
+from cognet.causal.advisor import CausalAdvisor, train_test_report, fixed_effects_robustness
 
 path = sys.argv[1] if len(sys.argv) > 1 else "data/CogNet_Advisory_Data.csv"
 out = sys.argv[2] if len(sys.argv) > 2 else "causal_evidence"
@@ -33,7 +33,7 @@ se = pd.DataFrame({"term": coef.term, "se_HC3": coef.se.values,
                    f"se_cluster_studentID(G={ms.n_clusters_})": ms.coef_table().se.values})
 tabs = {"01_estimates": coef, "02_se_repeated_records": se, "03_matching_tests": m.matching_tests(),
         "04_equivalence": m.equivalence_tests(), "05_sensitivity_confounding": m.sensitivity_analysis(),
-        "06_overlap": m.overlap_diagnostics(), "07_mismatch_similarity": m.mismatch_tests()}
+        "06_overlap": m.overlap_diagnostics(), "07_mismatch_similarity": m.mismatch_tests(), "09_fixed_effects": fixed_effects_robustness(d)}
 for k, t in tabs.items():
     t.to_csv(os.path.join(out, k + ".csv"), index=False)
 ref = m.permutation_refutation(); mod = m.modification_permutation_test()
@@ -81,6 +81,12 @@ Similarity (mismatch) sensitivity analysis:
 ## 8. Held-out predictive check (6 random 80/20 splits)
 Grade model R2 (profile only): mean {r2.mean():.3f} (range {r2.min():.3f} to {r2.max():.3f}).
 R-score vs zero effect: mean {rsc.mean():.4f} (range {rsc.min():.4f} to {rsc.max():.4f}).
+
+## 9. Design-based robustness: within-student and course fixed effects
+Each student contributes several courses, so a student can be compared with themself. Student fixed effects remove all
+stable student traits (ability, motivation, GPA, the profile), observed or not; course fixed effects also remove course
+difficulty. An estimate that survives both is not explained by who the student is or by which course it is.
+{fmt(tabs['09_fixed_effects'])}
 """
 open(os.path.join(out, "causal_evidence.md"), "w").write(md)
 print("wrote", out)

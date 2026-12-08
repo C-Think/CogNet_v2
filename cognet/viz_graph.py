@@ -208,8 +208,8 @@ def overlay_spec(profile: Dict[str, float], course_features: Dict, comparison_re
     forest = [(c, comparison_results.get(c, {}).get("ite", 0), *comparison_results.get(c, {}).get("ite_ci", (0, 0)),
                c == best_course) for c in cl]
     basis = (comparison_results.get(best_course, {}) or {}).get("basis", "")
-    note = {"causal": "Intervals separate the courses: ranked on expected grade.",
-            "fslsm_fit": "Intervals overlap: ranked on learning-style fit (theory-based).",
+    note = {"causal": "Paired test separates the courses: ranked on expected grade.",
+            "fslsm_fit": "Impacts not separated (paired test): ranked on learning-style fit.",
             "single": "One course entered: no comparison.",
             "evidence_only": "Courses without course-content evidence were not eligible."}.get(basis, "")
     return {"nodes": nodes, "edges": edges, "pos": pos,

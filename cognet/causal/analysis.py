@@ -177,6 +177,15 @@ def get_comparative_analysis(profile, course_features, llm, student_country="Pak
         return nat, ("with a lab component" if str(cr).endswith("+1") else "without a lab component"), cr
 
     nat, lab, cred = describe(bf)
+    if graph_store is not None and lab.startswith("without"):
+        try:   # credit hours like "3+0" come from a drafted outline; lab/programming modalities in the graph override it
+            hands = any(set(graph_store.modalities(t)) & {"lab", "programming", "hands-on", "practical", "workshop"}
+                        for t in graph_store.topics(best_course))
+            hands |= any("lab" in str(a).lower() for a in graph_store.assessments(best_course))
+            if hands:
+                lab = "with lab or programming work listed in the course graph (credit hours do not show a separate lab)"
+        except Exception:
+            pass
     lo, hi = best["ite_ci"]
     parts_txt = ", ".join(f"{k} {v:+.4f}" for k, v in best["impact_parts"].items())
     breakdown = (f"1. Baseline grade (from your learning profile and prior GPA, before any course effect) = "
@@ -211,6 +220,13 @@ def get_comparative_analysis(profile, course_features, llm, student_country="Pak
         except Exception:
             graph_facts = []
     graph_text = ("\n".join(f"- {g}" for g in graph_facts)) if graph_facts else "none available"
+    pos_poles = [k for k, v in best["impact_parts"].items() if v > 0]
+    neg_poles = [k for k, v in best["impact_parts"].items() if v <= 0]
+    pole_rule = (f"Course features that RAISE this student's predicted grade: {', '.join(pos_poles) or 'none'}. "
+                 f"Features that LOWER it: {', '.join(neg_poles) or 'none'} (C_vis = visual, C_prac = practical, "
+                 f"C_struct = structured). Only credit the course for fitting a preference listed as raising the grade; "
+                 f"name a lowering feature as a possible mismatch. Style match per pole: "
+                 + ", ".join(f"{k} {v:.2f}" for k, v in best["matches"].items()) + ".")
     comp = get_course_content_comparison(best_course, best["source_type"], bf)
     resources = get_learning_resources(best_course)
     res_text = "\n".join(f"- {p}: {', '.join(c)}" for p, c in resources.items())
@@ -221,7 +237,7 @@ def get_comparative_analysis(profile, course_features, llm, student_country="Pak
                 f"You are a learning analytics advisor. Recommended course: '{best_course}' "
                 f"(basis: {basis}). Student profile: {profile_text}. Course: credits {cred}, {nat}, {lab}. "
                 f"Source: {best['source_label']}.\n\nHONEST SUMMARY OF THE EVIDENCE:\n{note}\n\n"
-                f"LOGICAL BREAKDOWN:\n{breakdown}\n\nCOURSE KNOWLEDGE GRAPH (facts retrieved by attention, most relevant first):\n{graph_text}\n\nContent comparison: {json.dumps(comp)}\n"
+                f"LOGICAL BREAKDOWN:\n{breakdown}\n\nPOLE RULE: {pole_rule}\n\nCOURSE KNOWLEDGE GRAPH (facts retrieved by attention, most relevant first):\n{graph_text}\n\nContent comparison: {json.dumps(comp)}\n"
                 f"Resources:\n{res_text}\n\n"
                 "Write a clear, layman-friendly explanation (6-8 sentences). If graph facts are given, name two or three specific topics or delivery modes from them that fit this student's learning style. Do not use the words ITE or CATE; "
                 "say 'predicted grade impact'. Include the logical breakdown so the student sees how the grade "

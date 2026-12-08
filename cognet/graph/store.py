@@ -429,7 +429,29 @@ def retrieve_with_scores(store, course: str, profile: Dict[str, float], hops: in
     att = graph_attention(store, course, profile, hops=hops + 1)
     rows = [{"head": h, "rel": r, "tail": t, "prob": att["edge_prob"][(h, r, t)],
              "score": att["edge_score"][(h, r, t)]} for (h, r, t) in att["edges"]]
-    rows.sort(key=lambda x: -x["score"])
+    # All COVERS edges leave the course with the SAME attention (1 / n_topics), so a plain sort returns the first
+    # k topics in syllabus order and the FSLSM profile never changes what is retrieved. Re-rank each edge by the fit
+    # of its topic (head or tail) to the profile, using the topic's delivery modes and prerequisite chain.
+    try:
+        from cognet.causal import match as _m
+        struct_aff = profile.get("global", .5) if _m.STRUCT_POLARITY == "global" else 1 - profile.get("global", .5)
+    except Exception:
+        struct_aff = 1 - profile.get("global", .5)
+    topic_set = set(store.topics(course))
+    fit_cache = {}
+
+    def fit(node):
+        if node not in topic_set:
+            return 0.0
+        if node not in fit_cache:
+            f = topic_flags(store, node)
+            fit_cache[node] = (profile.get("visual", .5) * f["visual"] + profile.get("sensing", .5) * f["hands_on"]
+                               + struct_aff * f["chain"])
+        return fit_cache[node]
+    for x in rows:
+        x["fit"] = max(fit(x["head"]), fit(x["tail"]))
+        x["rank_score"] = x["score"] * (1.0 + x["fit"])
+    rows.sort(key=lambda x: -x["rank_score"])
     return rows[:top_k], att
 
 

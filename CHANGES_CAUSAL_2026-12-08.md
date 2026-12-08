@@ -14,3 +14,12 @@
 5. Feature measurement SD from the 3 RAG votes (range / 1.693, floor 0.03; 0.10 for curated/semantic sources).
 6. `tests/test_causal_upgrades.py` - paired test, within-student recovery of a planted zero under unobserved ability,
    polarity sync. (`test_graph_and_data.py::test_dataset_cleaning` was already failing before these changes.)
+
+## Second pass (after Student_50 report)
+7. `report.py` - match table row is labelled Global or Sequential to match the polarity actually used (it said
+   "Sequential 0.59" while computing the match with Global 0.41).
+8. `graph/store.py: retrieve_with_scores()` - COVERS edges all had identical attention (1/n_topics), so retrieval
+   returned the first k topics in syllabus order regardless of profile. Edges are now re-ranked by topic-profile fit.
+9. `analysis.py` - LLM prompt gets a POLE RULE: it may only credit preferences whose impact part is positive (the
+   report praised "your visual preference" while the visual part was -0.049). Lab status also uses graph evidence
+   (lab/programming modalities), not only "3+0" credit hours from a drafted outline.

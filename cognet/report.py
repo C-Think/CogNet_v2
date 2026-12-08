@@ -7,6 +7,7 @@ from io import BytesIO
 from matplotlib.backends.backend_pdf import PdfPages
 from cognet.sources import clean_source_url, describe_source, get_learning_resources_with_urls
 from cognet.causal.match import style_match
+import cognet.causal.match as _match
 from cognet.graph.store import triples_table
 from cognet.viz_graph import draw_cognitive_graph, draw_graphrag, draw_multi_course_overlay
 
@@ -194,7 +195,9 @@ def generate_pdf_report(profile, comparison_results, explanation, cg, simple_fig
         match_data = [
             ["Visual", f"{profile['visual']:.2f}", f"{bf.get('C_vis', 0.5):.2f}", f"{sm['Visual']:.2f}"],
             ["Sensing (Practical)", f"{profile['sensing']:.2f}", f"{bf.get('C_prac', 0.5):.2f}", f"{sm['Sensing']:.2f}"],
-            ["Sequential (Structured)", f"{1 - profile['global']:.2f}", f"{bf.get('C_struct', 0.5):.2f}", f"{sm['Global']:.2f}"],
+            ([f"Global (Structured)", f"{profile['global']:.2f}"] if _match.STRUCT_POLARITY == "global" else
+             [f"Sequential (Structured)", f"{1 - profile['global']:.2f}"])
+            + [f"{bf.get('C_struct', 0.5):.2f}", f"{sm['Global']:.2f}"],
             ["Active (proxy)", f"{profile['active']:.2f}", "0.50", f"{sm['Active']:.2f}"],
         ]
         yp = 0.88

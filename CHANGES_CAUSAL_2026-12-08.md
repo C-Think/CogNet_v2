@@ -70,3 +70,14 @@
     downloaded and verified. A success is labelled "International (Foreign URL)" or "Regional" as before.
     Order now: your syllabus -> library -> your university -> GLOBAL web -> curated -> Wikipedia -> LLM draft -> semantic.
     Search cost is bounded by GLOBAL_MAX_QUERIES and the existing SERPAPI_MONTHLY_CAP (default 150); results are cached.
+
+## Eighth pass (after Student_55 report)
+23. Textbook check: a PDF with ISBN / preface / 8+ numbered chapters / bibliography / 80+ pages is rejected as a book,
+    not a syllabus (Kroese's DSML textbook had become the "Data Science syllabus"; its C_struct = 0.90 drove the
+    recommendation).
+24. Programme-booklet check now counts DISTINCT course codes and explicit phrases (scheme of studies, roadmap...), and lets
+    pages with clear single-syllabus signals (instructor, office hours, grading, week 1...) through. Before, words like
+    'semester' or '3+0' made real syllabi (Purdue AI, TAMUT Networks) look like booklets, so they were cut to a fragment
+    and skipped the hybrid RAG voting.
+25. Global URL filter normalises %20/_/- and skips academic-program, scheme-of-studies, annexure, BS-/MS-<programme>.pdf,
+    textbook / lecture-notes URLs (3 of 4 Data Science tries were wasted on these).

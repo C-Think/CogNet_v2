@@ -283,3 +283,28 @@ def test_global_web_tier_skips_booklets_and_tries_several_candidates():
     assert done["source_url"].startswith("https://c.ac.uk")
     assert not any(("booklet" in u or "Curricula" in u or "operating" in u) for u in tried)
     assert len(calls) == 2                              # third query not spent: lazy search saves SerpApi budget
+
+
+def test_global_url_filter_on_student55_urls():
+    p = BackgroundRAGPreparer.__new__(BackgroundRAGPreparer)
+    p._log = lambda *_: None
+    urls = ["https://www.uop.edu.pk/uploads/academic-programs/1769516191586-vyl4ja-BSDataScience.pdf",
+            "https://www.gcuh.edu.pk/downloads/pgs/cs/ANNEXURE-II%20-%20SCHEME%20OF%20STUDIES%20BS%20DS.pdf",
+            "https://pucit.edu.pk/wp-content/uploads/2024/09/BS-Data-Science.pdf",
+            "https://www.cs.x.edu/ds/data-science-syllabus.pdf"]
+    p._search = lambda q, n=5: [{"href": u, "title": "Data Science"} for u in urls] if "weekly" in q else []
+    got = [u for u, _ in p._global_candidates("Data Science", "BS CS", "Pakistan")]
+    assert got == ["https://www.cs.x.edu/ds/data-science-syllabus.pdf"]
+
+
+def test_syllabus_booklet_textbook_detection():
+    B = BackgroundRAGPreparer
+    syllabus = ("CS 473 Introduction to Artificial Intelligence. Instructor: Dr X. Office hours: Mon. Prerequisite: CS 251. "
+                "Grading: quizzes 20%. Course description. Week 1 search; Week 2 logic. Spring semester. Fall semester. "
+                "This semester we meet twice. Semester project. Semester grades. Credit 3+0. Academic integrity policy.")
+    booklet = "Scheme of Studies BS Computer Science. " + " ".join(f"CS{100 + i} Course {i} 3+0" for i in range(20))
+    book = ("Preface. All rights reserved. ISBN 978-1-138-49253-0. " + " ".join(f"Chapter {i} text." for i in range(1, 12))
+            + " Bibliography. Index.")
+    assert not B._is_programme_page(syllabus) and B._is_single_syllabus(syllabus)
+    assert B._is_programme_page(booklet)
+    assert B._is_textbook(book, 500) and not B._is_textbook(syllabus, 4)

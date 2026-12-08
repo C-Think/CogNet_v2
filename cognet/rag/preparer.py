@@ -344,7 +344,13 @@ class BackgroundRAGPreparer:
             for r in self._search(q, 10):
                 url = (r.get("href") or "").strip()
                 ul = url.lower()
-                if not url or url in seen or any(b in ul for b in self._NOT_A_SYLLABUS):
+                from urllib.parse import unquote
+                norm = re.sub(r"[\s_\-%]+", " ", unquote(ul))
+                fname = norm.rsplit("/", 1)[-1]
+                if (not url or url in seen or any(b in ul for b in self._NOT_A_SYLLABUS)
+                        or any(b in norm for b in ("scheme of stud", "academic program", "/programs/", "programme",
+                                                   "annexure", "/books/", "textbook", "lecture notes"))
+                        or re.match(r"(bs|ms|be|bsc|msc|bachelor|master|phd)s? ", fname)):
                     continue
                 seen.add(url)
                 text = (ul + " " + str(r.get("title", "")).lower())
@@ -604,11 +610,38 @@ class BackgroundRAGPreparer:
         return fd
 
     @staticmethod
-    def _is_programme_page(text):
-        """A degree-scheme page lists many courses (semesters, credit-hour patterns) instead of one syllabus."""
+    def _is_single_syllabus(text):
+        """Signals of ONE course's syllabus (instructor, office hours, grading, weekly schedule...)."""
         t = text.lower()
-        return (t.count("semester") >= 4 or len(re.findall(r"\b\d\s?\+\s?\d\b", t)) >= 8
-                or len(re.findall(r"\b[a-z]{2,4}[- ]?\d{3}\b", t)) >= 12)
+        sig = ("instructor", "office hours", "grading", "course objectives", "learning outcomes", "prerequisite",
+               "textbook", "week 1", "week 2", "attendance", "academic integrity", "course description")
+        return sum(k in t for k in sig) >= 4
+
+    @classmethod
+    def _is_programme_page(cls, text):
+        """A degree-scheme page lists MANY DIFFERENT courses. Counting the word 'semester' or '3+0' patterns also
+        flagged ordinary syllabi (Student_55: Purdue AI and TAMUT Networks syllabi were cut to a fragment), so this
+        counts DISTINCT course codes and explicit programme phrases, and lets clear single-syllabus pages through."""
+        t = text.lower()
+        codes = {re.sub(r"[- ]", "", c) for c in re.findall(r"\b[a-z]{2,4}[- ]?\d{3}\b", t)}
+        phrases = ("scheme of studies", "scheme of study", "semester-wise", "semester wise", "road map",
+                   "roadmap", "programme structure", "program structure", "degree requirements", "study plan")
+        n_phr = sum(p in t for p in phrases)
+        if cls._is_single_syllabus(text) and len(codes) < 15 and n_phr == 0:
+            return False
+        return len(codes) >= 12 or n_phr >= 1 or (t.count("semester") >= 8 and len(codes) >= 6)
+
+    @staticmethod
+    def _is_textbook(text, n_pages=0):
+        """A book (or lecture-notes volume) is not a course syllabus: its chapter structure would be read as course
+        delivery (Student_55: Kroese's DSML textbook gave Data Science C_struct = 0.90, most of its impact)."""
+        t = text.lower()
+        score = 0
+        score += bool(re.search(r"\bisbn(-1[03])?\b", t)) * 2
+        score += len(re.findall(r"\bchapter\s+\d+", t)) >= 8
+        score += ("preface" in t) + ("all rights reserved" in t) + ("bibliography" in t or "index" in t[-20000:])
+        score += n_pages >= 80
+        return score >= 3
 
     @staticmethod
     def _course_scope(course, text):
@@ -650,6 +683,10 @@ class BackgroundRAGPreparer:
         if not (vs and chunks):
             return None
         full = "\n".join(c.page_content for c in chunks)
+        n_pages = len({c.metadata.get("page") for c in chunks if getattr(c, "metadata", None)})
+        if self._is_textbook(full, n_pages) and not self._is_single_syllabus(full[:15000]):
+            self._log(f"{course}: PDF is a textbook / book ({n_pages} pages), not a course syllabus -> skipped")
+            return None
         if self._is_programme_page(full):                       # degree booklet / scheme of studies, not one syllabus
             scoped = self._course_scope(course, full)
             if not scoped:

@@ -49,3 +49,24 @@
 16. Comparison table now shows all three features, 95% CI, style fit and status (recommended / tied / clearly lower);
     logical breakdown shows each feature's contribution; the full reasoning trace is included (it was capped at 45 lines).
 17. If ReportLab is missing or fails, `generate_pdf_report` falls back to the old matplotlib report automatically.
+
+## Sixth pass (after Student_54 report)
+18. Printed 95% intervals now include syllabus-extraction noise (`impact(..., feature_sd=...)`), the same uncertainty the
+    paired ranking test uses. Before, Theory of Automata showed [-0.012, +0.031] vs Computer Networks [+0.046, +0.084]
+    (clearly separated) while its status said "tied with best" (paired p = 0.053).
+19. Explanation prompt now states the student's actual leanings (e.g. verbal, intuitive, sequential) and forbids calling a
+    pole a 'preference' unless the student has it (Student_54 said 'your visual ... preferences' to a verbal student).
+20. Truncated topic fragments from mid-word chunk cuts ('transport lay', 'propositional a') are merged into the full topic
+    in `sanitize_triples`.
+21. Report: headings keep with their content; the triple-table note moved above the table (no near-empty trailing page).
+
+## Seventh pass: global web syllabus search before curated / LLM fallbacks
+22. Old behaviour: after the university search failed, ONE web query returned the FIRST PDF it found (usually the same
+    programme booklet), and if that was rejected the pipeline went straight to the curated outline, Wikipedia or an
+    LLM-drafted outline. Global queries were never reached.
+    New tier `_try_global_web`: up to 3 queries (course syllabus PDFs worldwide, country PDFs, .edu course pages),
+    lazily (a query is only spent when the previous one's candidates are used up), booklets / prospectuses /
+    curricula / catalogues skipped by URL, candidates must mention the course in the URL or title, up to 4 candidates
+    downloaded and verified. A success is labelled "International (Foreign URL)" or "Regional" as before.
+    Order now: your syllabus -> library -> your university -> GLOBAL web -> curated -> Wikipedia -> LLM draft -> semantic.
+    Search cost is bounded by GLOBAL_MAX_QUERIES and the existing SERPAPI_MONTHLY_CAP (default 150); results are cached.

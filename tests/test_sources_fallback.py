@@ -256,3 +256,30 @@ def test_each_url_tried_once_per_course():
     p._process_html_url = lambda c, u: None
     p._process_url("OS", "http://x/a.pdf", "pdf"); p._process_url("OS", "http://x/a.pdf", "pdf")
     assert calls == ["http://x/a.pdf"]
+
+
+def test_global_web_tier_skips_booklets_and_tries_several_candidates():
+    """University search failed -> global tier must skip programme booklets / curricula / other courses and try the
+    next real syllabus instead of stopping at the first PDF (the old behaviour)."""
+    p = BackgroundRAGPreparer.__new__(BackgroundRAGPreparer)
+    p.log = []
+    p._log = p.log.append
+    calls = []
+
+    def search(q, n=5):
+        calls.append(q)
+        if "weekly schedule" in q:
+            return [{"href": "https://seecs.nust.edu.pk/wp-content/uploads/2021/04/graduate-booklet-BSCS-2021.pdf", "title": "booklet"},
+                    {"href": "https://www.hec.gov.pk/x/RevisedCurricula/Documents/CS.pdf", "title": "curriculum"},
+                    {"href": "https://cs.a.edu/cs340/computer-networks-syllabus.pdf", "title": "Computer Networks Syllabus"},
+                    {"href": "https://b.org/operating-systems.pdf", "title": "Operating Systems"}]
+        if "lecture topics" in q:
+            return [{"href": "https://c.ac.uk/networks/computer-networks-outline.pdf", "title": "Computer Networks outline"}]
+        return []
+    tried = []
+    p._search = search
+    p._process_url = lambda c, url, kind: (tried.append(url), None if "cs.a.edu" in url else {"source_url": url})[1]
+    done = p._try_global_web("Computer Networks", "BS Computer Science", "Pakistan")
+    assert done["source_url"].startswith("https://c.ac.uk")
+    assert not any(("booklet" in u or "Curricula" in u or "operating" in u) for u in tried)
+    assert len(calls) == 2                              # third query not spent: lazy search saves SerpApi budget

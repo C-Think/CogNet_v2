@@ -318,6 +318,31 @@ def sanitize_triples(course: str, triples: Iterable[Triple]) -> List[Triple]:
             continue
         seen.add(key)
         out.append((h, ht, r, t, tt))
+    return _merge_truncated_topics(out)
+
+
+def _merge_truncated_topics(triples: List[Triple]) -> List[Triple]:
+    """Text chunks are cut mid-word, so extraction can produce 'transport lay' next to 'transport layer' or
+    'propositional a' next to 'propositional and first-order logic'. A topic whose name is a strict prefix of another
+    topic's name AND ends inside a word is a fragment: it is renamed to the longest such full topic, then duplicates
+    are dropped."""
+    names = {_n(x) for h, ht, r, t, tt in triples for x, ty in ((h, ht), (t, tt)) if ty == "Topic"}
+    ren = {}
+    for a in names:
+        longer = [b for b in names if b != a and b.startswith(a) and len(b) > len(a) and b[len(a)].isalnum()]
+        if longer:
+            ren[a] = min(longer, key=len)          # the nearest completion ('transport lay' -> 'transport layer')
+    if not ren:
+        return triples
+    out, seen = [], set()
+    for h, ht, r, t, tt in triples:
+        h2 = ren.get(_n(h), h) if ht == "Topic" else h
+        t2 = ren.get(_n(t), t) if tt == "Topic" else t
+        k = (_n(h2), r, _n(t2))
+        if k in seen or _n(h2) == _n(t2):
+            continue
+        seen.add(k)
+        out.append((h2, ht, r, t2, tt))
     return out
 
 

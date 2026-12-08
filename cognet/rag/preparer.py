@@ -322,6 +322,53 @@ class BackgroundRAGPreparer:
                     return url
         return None
 
+    # ---------- global web tier (any institution worldwide) ----------
+    _NOT_A_SYLLABUS = ("booklet", "prospectus", "brochure", "handbook", "catalog", "catalogue", "scheme-of-stud",
+                       "scheme_of_stud", "schemeofstud", "admission", "fee", "merit", "calendar", "roadmap", "study-plan",
+                       "studyplan", "curriculum-20", "revisedcurricula", "/curricula/")
+    GLOBAL_MAX_TRIES = 4                  # candidate pages/PDFs actually downloaded per course
+    GLOBAL_MAX_QUERIES = 3                # search calls per course in this tier (SerpApi budget)
+
+    def _global_candidates(self, course, degree, country):
+        """Yield (url, type) candidates for this course's syllabus from ANY institution, best first, lazily, so a
+        search call is only spent when the previous query's candidates are exhausted. Programme booklets,
+        prospectuses and catalogues are skipped by URL, because they list many courses and were the main reason
+        the old single-result search failed (it returned the first PDF, usually the programme booklet)."""
+        toks = [w for w in re.findall(r"[a-z]+", course.lower()) if len(w) > 2 and w not in ("and", "the", "for")]
+        queries = [f"{course} course syllabus weekly schedule filetype:pdf",
+                   f"{course} course outline lecture topics {country} filetype:pdf",
+                   f"{course} course syllabus lectures labs assignments site:edu"][:self.GLOBAL_MAX_QUERIES]
+        seen = set()
+        for q in queries:
+            scored = []
+            for r in self._search(q, 10):
+                url = (r.get("href") or "").strip()
+                ul = url.lower()
+                if not url or url in seen or any(b in ul for b in self._NOT_A_SYLLABUS):
+                    continue
+                seen.add(url)
+                text = (ul + " " + str(r.get("title", "")).lower())
+                hit = sum(t in text for t in toks) / max(1, len(toks))      # course words in URL or title
+                if hit < 0.5:
+                    continue                                                 # page is probably about another course
+                scored.append((hit + (0.1 if ".pdf" in ul else 0.0), url))
+            for _, url in sorted(scored, reverse=True):
+                yield url, ("pdf" if ".pdf" in url.lower().split("?")[0] else "html")
+
+    def _try_global_web(self, course, degree, country):
+        tries = 0
+        for url, kind in self._global_candidates(course, degree, country):
+            if tries >= self.GLOBAL_MAX_TRIES:
+                break
+            tries += 1
+            self._log(f"{course}: global search candidate {tries} -> {kind} {url[:80]}")
+            done = self._process_url(course, url, kind)
+            if done:
+                return done
+        if tries == 0:
+            self._log(f"{course}: global search found no course-specific syllabus page")
+        return None
+
     # ---------- non-web sources ----------
     def _library_source(self, course):
         """data/syllabi/<course>.(txt|md|pdf): a local syllabus. Exact name first, then a close spelling."""
@@ -660,8 +707,9 @@ class BackgroundRAGPreparer:
         return self._process_html_url(course, url)
 
     def run(self, country, degree, courses, university=None, provided: Optional[Dict[str, dict]] = None):
-        """Source order per course: your upload/URL/text -> data/syllabi library -> university site -> country PDF ->
-        any PDF -> Wikipedia reference -> LLM-drafted outline -> semantic estimate. Each fallback tier is labelled
+        """Source order per course: your upload/URL/text -> data/syllabi library -> university site -> GLOBAL web
+        (several candidate syllabi from any institution, booklets skipped) -> curated outline -> Wikipedia reference ->
+        LLM-drafted outline -> semantic estimate. Each fallback tier is labelled
         in features['source_tier'] so the report never presents a weak source as a verified syllabus."""
         self.university = university
         provided = provided or {}
@@ -691,12 +739,12 @@ class BackgroundRAGPreparer:
                     else:
                         self._log(f"{c}: no university-domain result")
                 if not done:
-                    pdf_url = self._search_course_outline(c, degree, country, university)
-                    if pdf_url:
-                        self._log(f"{c}: PDF -> {pdf_url[:80]}")
-                        done = self._process_url(c, pdf_url, 'pdf')
-                        if done:
-                            done.setdefault("source_tier", "web"); self._log(f"{c}: SUCCESS (web PDF)")
+                    # global tier: real syllabi from ANY institution, several candidates, booklets skipped,
+                    # before falling back to the curated outline / Wikipedia / LLM draft
+                    done = self._try_global_web(c, degree, country)
+                    if done:
+                        done.setdefault("source_tier", "web")
+                        self._log(f"{c}: SUCCESS (global web syllabus: {str(done.get('source_url', ''))[:70]})")
                 if not done and curated_lib:
                     done = self._process_library(c, curated_lib, "curated")
                     if done:

@@ -190,15 +190,21 @@ class CausalAdvisor:
         return pd.DataFrame({"tau": t, "se": se, "lo": t - z * se, "hi": t + z * se,
                              "p": 2 * (1 - self._d.cdf(abs(t / se)))}, index=T_COLS)
 
-    def impact(self, x, course_feats: Dict[str, float], reference: Optional[np.ndarray] = None, alpha=0.05):
-        """Predicted grade impact of taking this course vs a reference course (default: dataset mean)."""
+    def impact(self, x, course_feats: Dict[str, float], reference: Optional[np.ndarray] = None, alpha=0.05,
+               feature_sd: Optional[Dict[str, float]] = None):
+        """Predicted grade impact of taking this course vs a reference course (default: dataset mean).
+        feature_sd: measurement SD of this course's features (syllabus extraction); widens the interval by
+        sum_k tau_k^2 sd_k^2 so the printed interval uses the same uncertainty as the paired ranking test."""
         ref = self.tbar_ if reference is None else np.asarray(reference, float)
         d = np.array([course_feats[t] for t in T_COLS]) - ref
         G = self._G(x)
         tau = G @ self.theta_
         cov_tau = G @ self.cov_ @ G.T
         m = float(d @ tau)
-        se = float(np.sqrt(d @ cov_tau @ d))
+        var = float(d @ cov_tau @ d)
+        if feature_sd:
+            var += float(sum(tau[k] ** 2 * float(feature_sd.get(t, 0.0)) ** 2 for k, t in enumerate(T_COLS)))
+        se = float(np.sqrt(var))
         z = self._d.ppf(1 - alpha / 2)
         return m, m - z * se, m + z * se
 
@@ -216,9 +222,10 @@ class CausalAdvisor:
         G = self._G(x)
         tau = G @ self.theta_
         cov_tau = G @ self.cov_ @ G.T
+        sd = feature_sd or {}
         rows = []
         for name, f in course_features.items():
-            m, lo, hi = self.impact(x, f, alpha=alpha)
+            m, lo, hi = self.impact(x, f, alpha=alpha, feature_sd=sd.get(name) if sd else None)
             rows.append({"course": name, "impact": m, "ci_low": lo, "ci_high": hi})
         out = pd.DataFrame(rows).sort_values("impact", ascending=False).reset_index(drop=True)
         out["diff_vs_next"], out["diff_se"], out["diff_p"] = np.nan, np.nan, np.nan

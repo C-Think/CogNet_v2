@@ -70,3 +70,20 @@ def test_model_tiebreak_prefers_personalised_estimate_over_similarity():
     feats = {"CN": {"C_vis": 0.65, "C_prac": 0.75, "C_struct": 0.8}, "DB": {"C_vis": 0.30, "C_prac": 0.70, "C_struct": 0.85}}
     tab, _ = m.recommend(prof, feats, feature_sd={c: {t: 0.10 for t in T_COLS} for c in feats})
     assert tab.loc[0, "course"] == "CN"
+
+
+def test_displayed_interval_includes_feature_noise():
+    m = CausalAdvisor(n_estimators=60).fit(_panel())
+    x = np.array([0.3, 0.3, 0.3, 0.3])
+    f = {"C_vis": 0.7, "C_prac": 0.7, "C_struct": 0.8}
+    _, lo0, hi0 = m.impact(x, f)
+    _, lo1, hi1 = m.impact(x, f, feature_sd={t: 0.10 for t in T_COLS})
+    assert hi1 - lo1 > hi0 - lo0
+
+
+def test_truncated_topic_fragments_are_merged():
+    from cognet.graph.store import sanitize_triples
+    tr = [("cn", "Course", "COVERS", "transport layer", "Topic"), ("cn", "Course", "COVERS", "transport lay", "Topic"),
+          ("cn", "Course", "COVERS", "neural networks", "Topic"), ("cn", "Course", "COVERS", "neural networks overview", "Topic")]
+    tails = {t for _, _, _, t, _ in sanitize_triples("cn", tr)}
+    assert "transport lay" not in tails and {"transport layer", "neural networks", "neural networks overview"} <= tails

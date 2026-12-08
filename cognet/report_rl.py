@@ -57,8 +57,10 @@ GOOD, BAD, HILITE = colors.HexColor("#2E7D32"), colors.HexColor("#C62828"), colo
 S = {
     "title": ParagraphStyle("title", fontName=FB, fontSize=18, leading=22, textColor=INK, spaceAfter=2),
     "subtitle": ParagraphStyle("subtitle", fontName=F, fontSize=10.5, leading=14, textColor=MUTED, spaceAfter=10),
-    "h1": ParagraphStyle("h1", fontName=FB, fontSize=13.5, leading=17, textColor=INK, spaceBefore=10, spaceAfter=6),
-    "h2": ParagraphStyle("h2", fontName=FB, fontSize=11, leading=14, textColor=ACCENT, spaceBefore=8, spaceAfter=4),
+    "h1": ParagraphStyle("h1", fontName=FB, fontSize=13.5, leading=17, textColor=INK, spaceBefore=10, spaceAfter=6,
+                         keepWithNext=1),
+    "h2": ParagraphStyle("h2", fontName=FB, fontSize=11, leading=14, textColor=ACCENT, spaceBefore=8, spaceAfter=4,
+                         keepWithNext=1),
     "body": ParagraphStyle("body", fontName=F, fontSize=9.5, leading=13.5, textColor=INK, alignment=TA_LEFT,
                            spaceAfter=4),
     "note": ParagraphStyle("note", fontName=F, fontSize=8, leading=10.5, textColor=MUTED, spaceAfter=4),
@@ -381,6 +383,7 @@ def generate_pdf_report(profile, comparison_results, explanation, cg, simple_fig
                 used = sorted([r for r in tri if r["retrieved"]],
                               key=lambda r: pos.get((r["head"], r["relation"], r["tail"]), 999))
                 rest = [r for r in tri if not r["retrieved"]]
+                story.append(CondPageBreak(4 * cm))
                 story.append(Paragraph(f"Facts retrieved for the explanation ({len(used)}, FSLSM-aware ranking)",
                                        S["h2"]))
                 story.append(_table(["#", "Fact (head – relation → tail)", "Profile fit", "p", "flow"],
@@ -391,8 +394,11 @@ def generate_pdf_report(profile, comparison_results, explanation, cg, simple_fig
                 story.append(Paragraph("Ranking = flow × (1 + profile fit). Profile fit adds your visual, sensing and "
                                        "structured-pole scores for each delivery mode or prerequisite chain the topic "
                                        "has, so topics taught the way you learn are retrieved first.", S["note"]))
+                story.append(CondPageBreak(4 * cm))
                 story.append(Paragraph(f"Complete triple table ({len(tri)} triples; retrieved rows highlighted)",
                                        S["h2"]))
+                story.append(Paragraph("p = transition probability of the edge after FSLSM re-weighting; "
+                                       "flow = attention of the head node × p.", S["note"]))
                 allrows = used + rest
                 story.append(_table(
                     ["Head", "Head type", "Relation", "Tail", "Tail type", "p", "flow", "Used"],
@@ -401,8 +407,7 @@ def generate_pdf_report(profile, comparison_results, explanation, cg, simple_fig
                      for r in allrows],
                     [0.2, 0.09, 0.12, 0.25, 0.09, 0.08, 0.09, 0.08],
                     highlight_rows=list(range(1, len(used) + 1))))
-                story.append(Paragraph("p = transition probability of the edge after FSLSM re-weighting; "
-                                       "flow = attention of the head node × p.", S["note"]))
+
 
     # ------------------------------------------------------------- 6. retrieval log
     if retrieval_log:

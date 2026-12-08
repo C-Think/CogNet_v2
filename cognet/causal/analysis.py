@@ -122,11 +122,18 @@ def get_comparative_analysis(profile, course_features, llm, student_country="Pak
     # ---------- per-course estimates ----------
     ref = dict(zip(T_COLS, model.tbar_))
     base = model.baseline_grade(x, prior_gpa)
+    def _feat_sd(f):
+        # 3 LLM votes: range / 1.693 estimates the SD (d2 constant, n = 3). Curated/semantic features have no votes,
+        # so they get a conservative default. Tune DEFAULT_FEATURE_SD after a test-retest check of the extractor.
+        spread = f.get("spread") or {}
+        if spread:
+            return {t: max(0.03, float(spread.get(t, 0.0)) / 1.693) for t in T_COLS}
+        return {t: 0.10 for t in T_COLS}
     results, feats_clean = {}, {}
     for cname, feats in course_features.items():
         cf = {t: float(feats.get(t, 0.5)) for t in T_COLS}
         feats_clean[cname] = cf
-        impact, lo, hi = model.impact(x, cf)
+        impact, lo, hi = model.impact(x, cf, feature_sd=_feat_sd(feats))   # same uncertainty as the ranking test
         parts = {t: float(tau.loc[t, "tau"] * (cf[t] - ref[t])) for t in T_COLS}
         sm = style_match(profile, cf)
         fit = sm["overall"]
@@ -153,14 +160,7 @@ def get_comparative_analysis(profile, course_features, llm, student_country="Pak
     pool = elig if elig else list(results)
     for c in results:
         results[c]["has_evidence"] = c in elig
-    def _feat_sd(f):
-        # 3 LLM votes: range / 1.693 estimates the SD (d2 constant, n = 3). Curated/semantic features have no votes,
-        # so they get a conservative default. Tune DEFAULT_FEATURE_SD after a test-retest check of the extractor.
-        spread = f.get("spread") or {}
-        if spread:
-            return {t: max(0.03, float(spread.get(t, 0.0)) / 1.693) for t in T_COLS}
-        return {t: 0.10 for t in T_COLS}
-    feat_sd = {c: _feat_sd(course_features[c]) for c in pool}
+    feat_sd = {c: _feat_sd(course_features[c]) for c in course_features}
     table, distinguishable = model.recommend(profile, {c: feats_clean[c] for c in pool}, feature_sd=feat_sd)
     if len(results) == 1 or len(pool) == 1:
         best_course, basis = pool[0], "single" if len(results) == 1 else "evidence_only"
@@ -260,7 +260,14 @@ def get_comparative_analysis(profile, course_features, llm, student_country="Pak
                  f"Features that LOWER it: {', '.join(neg_poles) or 'none'} (C_vis = visual, C_prac = practical, "
                  f"C_struct = structured). Only credit the course for fitting a preference listed as raising the grade; "
                  f"name a lowering feature as a possible mismatch. Style match per pole: "
-                 + ", ".join(f"{k} {v:.2f}" for k, v in best["matches"].items()) + ".")
+                 + ", ".join(f"{k} {v:.2f}" for k, v in best["matches"].items()) + ". "
+                 + "The student's actual leanings are: "
+                 + ", ".join((a if profile[k] > 0.5 else b) + f" ({max(profile[k], 1 - profile[k]):.2f})"
+                             for a, b, k in (("visual", "verbal", "visual"), ("sensing", "intuitive", "sensing"),
+                                             ("active", "reflective", "active"), ("global", "sequential", "global")))
+                 + ". Never call a pole the student's preference unless it is in this list; a feature can raise the "
+                   "predicted grade without matching a preference, so say 'is associated with a higher predicted grade "
+                   "for you' instead.")
     comp = get_course_content_comparison(best_course, best["source_type"], bf)
     resources = get_learning_resources(best_course)
     res_text = "\n".join(f"- {p}: {', '.join(c)}" for p, c in resources.items())

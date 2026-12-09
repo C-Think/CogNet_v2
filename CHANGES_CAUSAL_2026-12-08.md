@@ -90,3 +90,9 @@
     SUBJECT at any institution (textbooks, programme booklets and other subjects still rejected), records
     university_match for information only, and sees the document's first page (course title / code).
 27. The retrieval log now says WHY a source was rejected (verifier reason and course-match score).
+
+## Tenth pass (after Student_57 report; v9 verifier fix confirmed: all three Bahria courses got real syllabi)
+28. Topic cleaning in `sanitize_triples`: schedule-table placeholders ('chapter 10', 'week 3', 'lecture 4') are dropped,
+    leading numbering is stripped ('4: regular expressions' -> 'regular expressions'), Unicode hyphens normalised, and
+    spelling variants merged ('software life cycle' = 'software lifecycle', 'requirements analysis' = 'requirement
+    analysis'). ASSESSED_BY targets are typed Assessment.

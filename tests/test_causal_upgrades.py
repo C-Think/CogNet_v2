@@ -87,3 +87,18 @@ def test_truncated_topic_fragments_are_merged():
           ("cn", "Course", "COVERS", "neural networks", "Topic"), ("cn", "Course", "COVERS", "neural networks overview", "Topic")]
     tails = {t for _, _, _, t, _ in sanitize_triples("cn", tr)}
     assert "transport lay" not in tails and {"transport layer", "neural networks", "neural networks overview"} <= tails
+
+
+def test_schedule_placeholders_and_variants_are_cleaned():
+    from cognet.graph.store import sanitize_triples
+    C = "theory of automata"
+    raw = [(C, "Course", "COVERS", x, "Topic") for x in
+           ["chapter 10", "chapter 2", "4: regular expressions", "regular expressions",
+            "properties of context‐free languages", "properties of context-free languages"]]
+    raw += [("chapter 3", "Topic", "SCHEDULED_IN", "week 1", "Week")]
+    tails = [t for _, _, r, t, _ in sanitize_triples(C, raw) if r == "COVERS"]
+    assert sorted(tails) == ["properties of context-free languages", "regular expressions"]
+    SE = "software engineering"
+    se = [(SE, "Course", "COVERS", x, "Topic") for x in
+          ["software lifecycle", "software life cycle", "requirement analysis", "requirements analysis", "system architectures"]]
+    assert len(sanitize_triples(SE, se)) == 3

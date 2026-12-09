@@ -318,7 +318,58 @@ def sanitize_triples(course: str, triples: Iterable[Triple]) -> List[Triple]:
             continue
         seen.add(key)
         out.append((h, ht, r, t, tt))
-    return _merge_truncated_topics(out)
+    return _merge_truncated_topics(_clean_topic_names(out))
+
+
+_PLACEHOLDER = re.compile(r"^(chapter|chapters|ch|lecture|lec|week|unit|module|part|section|session|topic|day|class)"
+                          r"\s*[\divx]+(\s*[-–&,]\s*[\divx]+)*$")
+
+
+def _topic_key(name: str) -> str:
+    """Canonical key so spelling variants collapse: 'software life cycle' == 'software lifecycle',
+    'requirement analysis' == 'requirements analysis'."""
+    words = re.findall(r"[a-z0-9]+", name.lower())
+    return "".join(w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith("ss") else w for w in words)
+
+
+def _clean_topic_names(triples: List[Triple]) -> List[Triple]:
+    """Schedule tables leak placeholder 'topics' ('chapter 10', 'week 3') and numbered duplicates
+    ('4: regular expressions', '12: introductions to turing machines'); variants differ only by spacing, plural or
+    a Unicode hyphen. Strip leading numbering, drop placeholders, normalise hyphens, merge variants to one name,
+    and type ASSESSED_BY targets as Assessment."""
+    def clean(name):
+        x = str(name).replace("\u2010", "-").replace("\u2011", "-").replace("\u2013", "-").replace("\u2014", "-")
+        x = re.sub(r"^\s*(\d+(\.\d+)*|[ivx]+)\s*[:.)\-]\s*", "", x, flags=re.I)      # '4: regular expressions'
+        x = re.sub(r"^\s*(chapter|lecture|week|unit|module)\s*\d+\s*[:.\-]\s*", "", x, flags=re.I)
+        return re.sub(r"\s+", " ", x).strip()
+
+    staged = []
+    for h, ht, r, t, tt in triples:
+        if ht == "Topic":
+            h = clean(h)
+        if tt == "Topic":
+            t = clean(t)
+        if r == "ASSESSED_BY":
+            tt = "Assessment"
+        if (ht == "Topic" and (not h or _PLACEHOLDER.match(_n(h)))) or \
+           (tt == "Topic" and (not t or _PLACEHOLDER.match(_n(t)))):
+            continue
+        staged.append((h, ht, r, t, tt))
+    first = {}                                   # canonical key -> first spelling seen (keeps syllabus wording)
+    for h, ht, r, t, tt in staged:
+        for x, ty in ((h, ht), (t, tt)):
+            if ty == "Topic":
+                first.setdefault(_topic_key(x), x)
+    out, seen = [], set()
+    for h, ht, r, t, tt in staged:
+        h2 = first.get(_topic_key(h), h) if ht == "Topic" else h
+        t2 = first.get(_topic_key(t), t) if tt == "Topic" else t
+        k = (_n(h2), r, _n(t2))
+        if k in seen or _n(h2) == _n(t2):
+            continue
+        seen.add(k)
+        out.append((h2, ht, r, t2, tt))
+    return out
 
 
 def _merge_truncated_topics(triples: List[Triple]) -> List[Triple]:

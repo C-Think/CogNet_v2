@@ -96,3 +96,12 @@
     leading numbering is stripped ('4: regular expressions' -> 'regular expressions'), Unicode hyphens normalised, and
     spelling variants merged ('software life cycle' = 'software lifecycle', 'requirements analysis' = 'requirement
     analysis'). ASSESSED_BY targets are typed Assessment.
+
+## Eleventh pass: questionnaire scoring aligned with survey v2
+29. `cognet/fslsm.py` had the same two scoring errors as data-collection survey v1: option (a) of the Sequential/Global
+    items (the SEQUENTIAL answer in the Felder-Soloman key) was scored towards "global", and item 42 (a Sensing/Intuitive
+    item) was on the Sequential/Global scale (12 vs 10 items). Item dimensions are now derived from the standard key and
+    Global = 1 - (SEQ_GLO + 11) / 22. `tests/test_fslsm_scoring.py` checks that the quiz reproduces a real survey-v2
+    record exactly.
+    DATA: before combining v1 data with v2 survey data, run the survey repo's `scripts/fix_v1_global.py` on the v1 rows,
+    otherwise the two parts of the dataset use opposite meanings of Global.

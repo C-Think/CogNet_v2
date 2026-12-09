@@ -51,6 +51,14 @@ FSLSM_QUESTIONS = [
 ]
 
 
+# Standard Felder-Soloman key: item n (1-based) measures n % 4 == 1 ACT_REF, 2 SEN_INT, 3 VIS_VER, 0 SEQ_GLO, and
+# option (a) is always the Active / Sensing / Visual / SEQUENTIAL pole. The list above had item 42 ("long
+# calculations", a Sensing/Intuitive item) on SEQ_GLO; the dimension is re-derived here from the item position.
+_STD_DIM = {1: "ACT_REF", 2: "SEN_INT", 3: "VIS_VER", 0: "SEQ_GLO"}
+FSLSM_QUESTIONS = [(q, _STD_DIM[(i + 1) % 4], "a") for i, (q, _d, _p) in enumerate(FSLSM_QUESTIONS)]
+assert len(FSLSM_QUESTIONS) == 44
+
+
 def extract_options(q_text):
     match = re.search(r'\(a\)\s*(.+?)\s*\(b\)\s*(.+)', q_text)
     if match:
@@ -71,7 +79,8 @@ class FSLSMAgent:
         visual = max(0.0, min(1.0, (s["VIS_VER"] + 11) / 22.0))
         sensing = max(0.0, min(1.0, (s["SEN_INT"] + 11) / 22.0))
         active = max(0.0, min(1.0, (s["ACT_REF"] + 11) / 22.0))
-        glob = max(0.0, min(1.0, (s["SEQ_GLO"] + 11) / 22.0))
+        # +1 on SEQ_GLO means option (a) = SEQUENTIAL, so the Global share is the other side
+        glob = max(0.0, min(1.0, 1.0 - (s["SEQ_GLO"] + 11) / 22.0))
         return {"visual": visual, "sensing": sensing, "active": active, "global": glob,
                 "verbal": 1.0 - visual, "intuitive": 1.0 - sensing,
                 "reflective": 1.0 - active, "sequential": 1.0 - glob}

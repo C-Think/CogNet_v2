@@ -1,337 +1,356 @@
-"""CogNet Advisor - research data collection (survey v2).
-
-One submission = one (student, completed course) pair.
-  * The learning-style questionnaire (44 ILS items) is answered ONCE per student and reused for later courses,
-    so a student always has one consistent profile.
-  * GPA is asked for the START of the semester in which the course was taken (measured before the outcome).
-  * Course features are measured with factual frequency statements, not single opinion sliders.
-  * Student IDs are pseudonymised (salted hash) before anything is written to the sheet.
-  * Rows go to the worksheet "responses_v2" in the same spreadsheet, so v1 data stays untouched.
-"""
-import datetime
-import json
-import time
-
-import gspread
+"""CogNet Advisor - Streamlit entry point (SECTION 13).   Run:  streamlit run app.py"""
+import os
+import pandas as pd
+import re
 import streamlit as st
-from oauth2client.service_account import ServiceAccountCredentials
-
-import survey_core as core
-
-
-
-def secret(key, default=""):
-    try:
-        return st.secrets.get(key, default)
-    except Exception:                      # no secrets file (local run)
-        return default
-
-
-SHEET_NAME = secret("sheet_name", "CogNet_Advisory_Data")
-TIMEZONE = secret("timezone", "Asia/Karachi")
-
-
-def local_timestamp():
-    """e.g. '2026-12-09 17:11:27 +05:00': readable, and the offset keeps it unambiguous."""
-    from zoneinfo import ZoneInfo
-    try:
-        now = datetime.datetime.now(ZoneInfo(TIMEZONE))
-    except Exception:
-        now = datetime.datetime.now(datetime.timezone.utc)
-    off = now.strftime("%z")
-    return now.strftime("%Y-%m-%d %H:%M:%S ") + off[:3] + ":" + off[3:]
-WORKSHEET = "responses_v2"
-SURVEY_VERSION = "v2.0"
-
-DEGREE_PROGRAMS = [
-    "BS Computer Science", "BS Software Engineering", "BS Information Technology", "BS Data Science",
-    "BS Artificial Intelligence", "BS Cybersecurity", "MS Computer Science", "MS Software Engineering",
-    "MS Information Technology", "MS Data Science", "MS Artificial Intelligence", "MS Cybersecurity",
-    "PhD Computer Science", "PhD Software Engineering", "PhD Information Technology", "PhD Data Science",
-    "PhD Artificial Intelligence", "PhD Cybersecurity", "Other"]
-
-# Pakistani universities with computing programmes. Names already used in CogNet_Advisory_Data.csv are kept
-# EXACTLY as written there, because the anonymous student code is built from the university name.
-UNIVERSITIES = sorted([
-    "Aga Khan University", "Air University", "Bahria University", "COMSATS University Islamabad",
-    "DHA Suffa University", "FAST-NUCES", "Ghulam Ishaq Khan Institute of Engineering Sciences and Technology",
-    "Habib University", "Hamdard University", "IBA Karachi", "Institute of Business Management", "Iqra University",
-    "Islamia University Bahawalpur", "Lahore University of Management Sciences",
-    "Mehran University of Engineering & Technology", "Muhammad Ali Jinnah University", "NED University",
-    "National University of Sciences & Technology", "Quaid-i-Azam University",
-    "Shaheed Zulfiqar Ali Bhutto Institute of Science & Technology",
-    "Sir Syed University of Engineering & Technology", "UET Lahore", "University of Central Punjab",
-    "University of Engineering and Technology Peshawar", "University of Karachi", "University of Lahore",
-    "University of Peshawar", "University of Sargodha", "University of Sindh",
-    # further universities
-    "Bahauddin Zakariya University", "Capital University of Science & Technology", "Dawood University of Engineering & Technology",
-    "Forman Christian College", "Government College University Lahore", "Indus University",
-    "Information Technology University", "International Islamic University Islamabad",
-    "Karachi Institute of Economics and Technology", "National University of Modern Languages",
-    "Riphah International University", "Salim Habib University", "Superior University", "University of Gujrat",
-    "University of Management and Technology", "University of the Punjab", "Virtual University of Pakistan",
-    "Ziauddin University", "Pakistan Institute of Engineering and Applied Sciences", "Abasyn University",
-], key=str.lower) + ["Other (type the name)"]
-
-COURSE_NAMES = sorted([
-    "Programming Fundamentals", "Object Oriented Programming", "Data Structures and Algorithms",
-    "Digital Logic Design", "Database Systems", "Computer Networks", "Artificial Intelligence",
-    "Computer Organization and Assembly Language", "Operating Systems", "Software Engineering",
-    "Information Security", "Design and Analysis of Algorithms", "Theory of Automata",
-    "Advanced Database Management Systems", "Human Computer Interaction", "Computer Architecture",
-    "Compiler Construction", "Parallel and Distributed Computing", "Cloud Computing", "Cyber Security",
-    "Machine Learning", "Deep Learning", "Data Mining and Data Warehousing", "Big Data Analytics",
-    "Web Engineering", "Mobile Application Development", "Computer Graphics", "Software Project Management",
-    "Software Quality Assurance", "Internet of Things", "Blockchain Technologies", "Quantum Computing",
-    "Network Infrastructure", "Digital Image Processing", "Web Technologies", "Theory of Programming Languages",
-    "Numerical Computing"]) + ["Other / Not Listed"]
-
-CONSENT_TEXT = """
-**Purpose.** This survey is part of a PhD research project on personalised course recommendation
-(CogNet Advisor). It asks about your learning preferences, a course you have **completed**, and your grade in it.
-
-**What is stored.** Your student ID is converted to an anonymous code before saving; your name and raw ID are
-not stored. Answers are used only for research and reported only in aggregate.
-
-**Voluntary.** Taking part is voluntary and you may stop at any time. Contact the researcher to withdraw your data.
-
-*Researcher: [name, department, university, email] · Ethics approval: [reference number]*
-"""
+import streamlit.components.v1 as components
+from langchain_openai import OpenAIEmbeddings
+from cognet.causal.analysis import get_comparative_analysis
+from cognet.config import DATA_PATH, LOGO_PATH, build_llm, check_password, clear_api_key, load_api_key, save_api_key
+from cognet.evaluation import cached_cv
+from cognet.fslsm import FSLSMAgent, FSLSM_QUESTIONS, extract_options
+from cognet.graph.store import graph_features, graph_retrieve
+from cognet.rag.preparer import BackgroundRAGPreparer
+from cognet.reasoning import generate_comparative_cognitive_graph
+from cognet.report import generate_pdf_report
+from cognet.sources import clean_source_url, describe_source, get_learning_resources
+from cognet.graph.store import triples_table
+from cognet.dataprep import real_flag_info
+from cognet.causal.match import style_match
+@st.cache_data(show_spinner=False)
+def _real_info(path, mtime):                      # keyed on mtime: a replaced file is re-read
+    return real_flag_info(path)
 
 
-# ============================================================ Google Sheets
-@st.cache_resource
-def get_ws():
-    scope = ["https://spreadsheets.google.com/feeds", "https://www.googleapis.com/auth/drive"]
-    gc_json = secret("google_credentials_json", "")       # easiest: the whole key file pasted as one block
-    gc = secret("google_credentials", None)               # or: the fields written out as a TOML section
-    if gc_json:
-        creds = ServiceAccountCredentials.from_json_keyfile_dict(json.loads(gc_json), scope)
-    elif gc:
-        creds = ServiceAccountCredentials.from_json_keyfile_dict(dict(gc), scope)
+from cognet.viz_graph import (cognitive_spec, draw_multi_course_overlay, graphrag_spec, render_html, render_static)
+
+
+# SECTION 13: MAIN APP
+def main():
+    st.set_page_config(page_title="CogNet Advisor", layout="wide")
+
+    if not check_password():
+        st.stop()
+
+    logo_exists = LOGO_PATH and os.path.exists(LOGO_PATH)
+    c1, c2 = st.columns([1, 5])
+    with c1:
+        if logo_exists:
+            st.image(LOGO_PATH, width=120)
+    with c2:
+        st.title("CogNet Advisor")
+        st.markdown("*Cognitive Graph-Based Personalized Course Recommendation System using FSLSM*")
+
+    with st.sidebar:
+        st.header("API Key")
+        saved = load_api_key()
+        if saved:
+            st.success("API key loaded.")
+            if st.button("Clear saved API key"):
+                clear_api_key()
+                st.rerun()
+            api_key = saved
+        else:
+            api_key = st.text_input("OpenAI API Key", type="password")
+            remember = st.checkbox("Remember my API key")
+            if api_key and remember:
+                save_api_key(api_key)
+                st.success("Key saved.")
+        if not api_key:
+            st.warning("Please enter your OpenAI API key.")
+            st.stop()
+        os.environ["OPENAI_API_KEY"] = api_key
+
+        st.header("Student Profile")
+        name = st.text_input("Name", "Student")
+        country = st.selectbox("Country", ["Pakistan", "USA", "UK", "Canada", "Australia",
+                                          "Germany", "France", "India", "China", "Japan",
+                                          "South Korea", "Singapore", "Malaysia", "UAE",
+                                          "Saudi Arabia", "Egypt", "South Africa", "Brazil",
+                                          "Mexico", "Italy", "Spain", "Netherlands",
+                                          "Sweden", "Norway", "Russia", "Other"])
+        degree = st.selectbox("Degree", ["BS Computer Science", "BS Artificial Intelligence",
+                                        "BS Software Engineering", "BS Data Science",
+                                        "BS Cybersecurity", "MS Computer Science",
+                                        "MS Data Science", "MS Artificial Intelligence",
+                                        "PhD Computer Science", "BBA", "MBA", "Other"])
+        semester = st.selectbox("Academic Year", list(range(2020, 2031)), index=6)
+        university = st.text_input("University (optional)")
+        prior_gpa = st.number_input("Prior GPA (0-4)", min_value=0.0, max_value=4.0, value=3.0, step=0.1)
+        _ri = _real_info(DATA_PATH, os.path.getmtime(DATA_PATH))
+        if _ri["available"]:
+            use_real_only = st.checkbox(f"Use real-student rows only ({_ri['n_real']:,} of {_ri['n_total']:,} rows are tagged real)", value=True)
+        else:
+            use_real_only = False
+            st.caption(f"All {_ri['n_total']:,} rows are used: {_ri['reason']}.")
+        st.caption(f"Data file: {os.path.relpath(DATA_PATH, os.path.dirname(os.path.abspath(__file__)))}")
+        try:
+            from cognet.rag.preparer import BackgroundRAGPreparer as _P
+            _keyed = [n for n in ("TAVILY_API_KEY", "SERPER_API_KEY", "BRAVE_API_KEY", "SERPAPI_API_KEY") if _P._secret(n)]
+            st.caption("Code build 2026-12-07 | web search: " + (_keyed[0].replace("_API_KEY", "").title() if _keyed else "no key"))
+        except Exception:
+            st.caption("Code build: older (keyed search not installed)")
+
+        st.header("Courses")
+        course1 = st.text_input("Course 1", "Artificial Intelligence")
+        course2 = st.text_input("Course 2", "Computer Networks")
+        course3 = st.text_input("Course 3", "Data Science")
+        courses = [c for c in [course1, course2, course3] if c.strip()]
+        provided = {}
+        with st.expander("Optional: give your own syllabus (most reliable)"):
+            st.caption("Web search is often blocked on cloud hosts. A syllabus you provide is used first and "
+                       "is marked as verified in the report.")
+            for _i, _c in enumerate(courses):
+                _up = st.file_uploader(f"{_c}: PDF or text", type=["pdf", "txt", "md"], key=f"syl_up_{_i}")
+                _url = st.text_input(f"{_c}: or syllabus URL", key=f"syl_url_{_i}")
+                _p = {}
+                if _up is not None:
+                    _b = _up.getvalue()
+                    if _up.name.lower().endswith(".pdf"):
+                        _p["pdf_bytes"] = _b
+                    else:
+                        _p["text"] = _b.decode("utf-8", errors="ignore")
+                if _url.strip():
+                    _p["url"] = _url.strip()
+                if _p:
+                    provided[_c] = _p
+        if not courses:
+            st.warning("Please enter at least one course.")
+            st.stop()
+        if st.button("Start Assessment", type="primary"):
+            st.session_state["start_assessment"] = True
+
+    llm, active_model = build_llm()
+    st.sidebar.caption(f"🧠 Active model: `{active_model}`")
+    embeddings = OpenAIEmbeddings()
+
+    for k, v in [("start_assessment", False), ("answers", []),
+                 ("agent", FSLSMAgent(llm)), ("profile", None),
+                 ("course_features", None), ("comparison_results", None),
+                 ("best_course", None), ("explanation", None), ("cg", None),
+                 ("analysis_started", False), ("simple_fig", None),
+                 ("pdf_buffer", None), ("rag_log", [])]:
+        if k not in st.session_state:
+            st.session_state[k] = v
+
+    if st.session_state.start_assessment and st.session_state.profile is None:
+        st.subheader("FSLSM Questionnaire")
+        st.markdown("Please answer all 44 questions below.")
+        answers = {}
+        with st.form(key="fslsm_form"):
+            for idx, (qt, dim, pole) in enumerate(FSLSM_QUESTIONS):
+                oa, ob = extract_options(qt)
+                clean = re.sub(r'\s*\(a\)\s*.*?\s*\(b\)\s*.*', '', qt).strip()
+                choice = st.radio(f"Q{idx+1}: {clean}",
+                                  [f"(a) {oa}", f"(b) {ob}"],
+                                  key=f"q_{idx}", index=None)
+                answers[idx] = choice
+            sub = st.form_submit_button("Submit All Answers")
+        if sub:
+            if any(answers.get(i) is None for i in range(len(FSLSM_QUESTIONS))):
+                st.warning("Please answer all questions.")
+            else:
+                for idx, (_, dim, pole) in enumerate(FSLSM_QUESTIONS):
+                    sel = "a" if answers[idx].startswith("(a)") else "b"
+                    d = 1 if sel == pole else -1
+                    st.session_state.answers.append((dim, d))
+                st.session_state.agent.answers = st.session_state.answers
+                st.session_state.profile = st.session_state.agent.compute_profile()
+                st.success("Assessment complete!")
+                if st.button("Analyze"):
+                    st.session_state.analysis_started = True
+                    st.rerun()
     else:
-        creds = ServiceAccountCredentials.from_json_keyfile_name("credentials.json", scope)
-    book = gspread.authorize(creds).open(SHEET_NAME)
-    try:
-        ws = book.worksheet(WORKSHEET)
-    except gspread.WorksheetNotFound:
-        ws = book.add_worksheet(WORKSHEET, rows=2000, cols=len(core.COLUMNS))
-        ws.append_row(core.COLUMNS)
-    return ws
+        if st.session_state.profile is not None and st.session_state.best_course is not None:
+            st.header("Results")
+            cc1, cc2, cc3 = st.columns(3)
+            with cc1:
+                st.subheader("Learning Style Profile")
+                for k in ['visual', 'sensing', 'active', 'global']:
+                    st.write(f"**{k.title()}**: {st.session_state.profile[k]:.3f}")
+            with cc2:
+                st.subheader(" ")
+                for k in ['verbal', 'intuitive', 'reflective', 'sequential']:
+                    st.write(f"**{k.title()}**: {st.session_state.profile[k]:.3f}")
+            with cc3:
+                st.subheader("Recommended Course")
+                st.success(f"**{st.session_state.best_course}**")
+                d = st.session_state.comparison_results[st.session_state.best_course]
+                st.write(f"Causal Impact: {d['ite']:+.4f}")
+                st.write(f"Predicted Grade: {d['predicted_grade']:.3f}")
+                if d.get('rscore') is not None:
+                    st.metric("Held-out R-score", f"{d['rscore']:+.4f}",
+                              help="Share of grade variation that the course features explain beyond a student's own profile, "
+                                   "measured on held-out students. About 0 means course features do not measurably change grades.")
+
+            st.subheader("Learning Style Match (Primary Poles)")
+            bf = st.session_state.course_features[st.session_state.best_course]
+            _sm = style_match(st.session_state.profile, bf)
+            _pr = st.session_state.profile
+            match_df = pd.DataFrame([
+                {"FSLSM pole": "Visual", "Your score": f"{_pr['visual']:.2f}", "Course feature": "Visual intensity (C_vis)",
+                 "Course value": f"{bf.get('C_vis', 0.5):.2f}", "Style match": f"{_sm['Visual']:.2f}"},
+                {"FSLSM pole": "Sensing", "Your score": f"{_pr['sensing']:.2f}", "Course feature": "Practical content (C_prac)",
+                 "Course value": f"{bf.get('C_prac', 0.5):.2f}", "Style match": f"{_sm['Sensing']:.2f}"},
+                {"FSLSM pole": "Global", "Your score": f"{_pr['global']:.2f}", "Course feature": "Structure (C_struct)",
+                 "Course value": f"{bf.get('C_struct', 0.5):.2f}", "Style match": f"{_sm['Global']:.2f}"},
+                {"FSLSM pole": "Active", "Your score": f"{_pr['active']:.2f}", "Course feature": "not rated from syllabi",
+                 "Course value": "0.50 (neutral)", "Style match": f"{_sm['Active']:.2f}"},
+            ])
+            st.caption("Style match = 1 - |your score - course value|: 1.00 means the course sits exactly where you do on that pole.")
+            st.dataframe(match_df, use_container_width=True, hide_index=True)
+
+            st.subheader("Comparative Impact Results")
+            for c, dd in st.session_state.comparison_results.items():
+                src_disp, pdf_status = describe_source(dd.get('source_url', ''), dd.get('source_tier', ''))
+                iv = dd['ite']
+                if abs(iv) < 1e-6: iv = 0.0
+                st.write(f"**{c}**: Causal Impact = {iv:+.4f} "
+                         f"(95% CI [{dd['ite_ci'][0]:+.3f}, {dd['ite_ci'][1]:+.3f}]), Grade = {dd['predicted_grade']:.3f} — "
+                         f"Source: {src_disp} — {dd.get('source_label', '')} — Evidence: {pdf_status}")
+
+            st.subheader("Master Causal Explanation")
+            st.write(st.session_state.explanation)
+
+            st.subheader("Suggested Learning Resources")
+            for plat, cl in get_learning_resources(st.session_state.best_course).items():
+                st.write(f"**{plat}:** {', '.join(cl)}")
+
+            st.subheader("Model Validation: 5-Fold Cross-Validation")
+            ds = DATA_PATH
+            if os.path.exists(ds):
+                with st.spinner("Running cross-validation..."):
+                    try:
+                        cvr = cached_cv(ds, os.path.getmtime(ds), None)
+                        st.dataframe(cvr, use_container_width=True)
+                        if st.checkbox("Also run grouped CV by Student_ID batch (slower)"):
+                            st.dataframe(cached_cv(ds, os.path.getmtime(ds), "group_id"),
+                                         use_container_width=True)
+                    except Exception as e:
+                        st.warning(f"CV error: {e}")
+            else:
+                st.warning("Dataset not found for CV.")
+
+            if st.session_state.simple_fig is not None:
+                st.subheader("Multi-Course Cognitive Overlay")
+                st.pyplot(st.session_state.simple_fig)
+
+            if st.session_state.cg:
+                st.subheader("Comprehensive Cognitive Graph")
+                st.caption("Node size = attention α · edge width/label = probability p · bold = recommended path")
+                _spec = cognitive_spec(st.session_state.cg, st.session_state.comparison_results,
+                                       st.session_state.profile)
+                tab_s, tab_i = st.tabs(["Static figure", "Interactive (hover for details)"])
+                with tab_s:
+                    st.pyplot(render_static(_spec, f"Cognitive Graph: {name}"))
+                with tab_i:
+                    components.html(render_html(_spec, height=700), height=730, scrolling=False)
+
+            with st.expander("Reasoning Trace"):
+                for s in st.session_state.cg.reasoning_trace:
+                    st.write(f"- {s}")
+
+            st.subheader("Graph RAG: what the retriever walked")
+            _store = st.session_state.get("graph_store")
+            _gf = st.session_state.get("graph_facts") or {}
+            if _store is None or not _gf:
+                st.info("No course graph was built (disabled with COGNET_GRAPH=0, or no syllabus PDF was found "
+                        "for these courses).")
+            else:
+                _c = st.selectbox("Course", list(_gf.keys()), key="grag_course")
+                _gs = graphrag_spec(_store, _c, st.session_state.profile)
+                if _gs is None:
+                    st.info(f"No graph facts were extracted for {_c}.")
+                else:
+                    st.caption("Poles re-weight the edges; the retriever is a random walk that starts at the course. "
+                               "Node size = attention α (visit probability) · edge label = transition probability p · "
+                               "bold = retrieved into the LLM prompt · dark nodes = features computed from the graph.")
+                    g_s, g_i = st.tabs(["Static figure", "Interactive (hover for details)"])
+                    with g_s:
+                        st.pyplot(render_static(_gs, f"Graph RAG: {_c}"))
+                    with g_i:
+                        components.html(render_html(_gs, height=720), height=750, scrolling=False)
+                    st.markdown("**Entities and triples** (head – relation → tail, with transition probability p and flow = attention × p)")
+                    _tt = pd.DataFrame(triples_table(_store, _c, st.session_state.profile, top_k=12))
+                    st.dataframe(_tt, use_container_width=True, hide_index=True)
+                    st.download_button("Download triples (CSV)", _tt.to_csv(index=False).encode("utf-8"),
+                                       file_name=f"graph_triples_{_c}.csv", mime="text/csv")
+
+            with st.expander("🔧 RAG Retrieval Log"):
+                for entry in st.session_state.get("rag_log", []):
+                    st.text(entry)
+
+            cd, cr = st.columns([2, 1])
+            with cd:
+                if st.session_state.pdf_buffer is not None:
+                    st.download_button("Download Full Report (PDF)",
+                                       data=st.session_state.pdf_buffer,
+                                       file_name=f"CogNet_Advisor_Report_{name}.pdf",
+                                       mime="application/pdf", use_container_width=True)
+            with cr:
+                if st.button("Start New Assessment", use_container_width=True):
+                    for k in ["start_assessment", "profile", "course_features",
+                              "comparison_results", "best_course", "explanation",
+                              "cg", "analysis_started", "simple_fig", "pdf_buffer"]:
+                        st.session_state[k] = None
+                    st.session_state["answers"] = []
+                    st.session_state["rag_log"] = []
+                    st.session_state.agent.answers = []
+                    st.rerun()
+        elif st.session_state.profile is not None:
+            if st.button("Run Full Analysis (this may take a few minutes)"):
+                st.session_state.analysis_started = True
+                st.rerun()
+
+        if st.session_state.get("analysis_started", False) and st.session_state.best_course is None:
+            with st.spinner("Fetching curriculum data and analyzing..."):
+                prep = BackgroundRAGPreparer(llm, embeddings)
+                prep.run(country, degree, courses, university if university else None, provided=provided)
+                st.session_state.rag_log = prep.log
+                cf = prep.course_features if prep.is_ready else {
+                    c: {"C_vis": 0.5, "C_prac": 0.5, "C_struct": 0.5,
+                        "credit_hours": "Unknown", "source_url": "Fallback"} for c in courses
+                }
+                st.session_state.course_features = cf
+
+                bc, crs, exp, _ = get_comparative_analysis(
+                    st.session_state.profile, cf, llm,
+                    student_country=country,
+                    student_university=university if university else None,
+                    prior_gpa=prior_gpa, use_real_only=use_real_only,
+                    graph_store=prep.graph_store)
+                st.session_state.best_course = bc
+                st.session_state.comparison_results = crs
+                st.session_state.explanation = exp
+
+                sf = draw_multi_course_overlay(st.session_state.profile, cf, crs, name, best_course=bc)
+                st.session_state.simple_fig = sf
+
+                cg = generate_comparative_cognitive_graph(
+                    student_name=name, profile=st.session_state.profile,
+                    courses=courses, course_features=cf,
+                    comparison_results=crs, best_course=bc,
+                    country=country, degree=degree, semester=str(semester),
+                    university=university if university else None,
+                    n_steps=3, llm=llm, graph_store=prep.graph_store)
+                st.session_state.cg = cg
+                st.session_state.graph_store = prep.graph_store
+                if prep.graph_store is not None:
+                    st.session_state.graph_facts = {
+                        c: {"features": graph_features(prep.graph_store, c),
+                            "facts": graph_retrieve(prep.graph_store, c, st.session_state.profile)}
+                        for c in courses}
+
+                pb = generate_pdf_report(
+                    st.session_state.profile, crs, exp, cg, sf,
+                    name, country, degree, semester, university, courses, cf,
+                    logo_path=LOGO_PATH if LOGO_PATH and os.path.exists(LOGO_PATH) else None,
+                    graph_store=prep.graph_store, retrieval_log=list(prep.log))
+                st.session_state.pdf_buffer = pb
+
+                st.session_state.analysis_started = False
+                st.rerun()
 
 
-@st.cache_data(ttl=60)
-def get_rows():
-    try:
-        vals = get_ws().get_all_values()
-    except Exception:
-        return []
-    if not vals:
-        return []
-    head = vals[0]
-    return [dict(zip(head, r + [""] * (len(head) - len(r)))) for r in vals[1:]]
-
-
-def existing_profile(pid):
-    rows = [r for r in get_rows() if r.get("Student_ID") == pid and len(r.get("ILS_Raw", "")) == 44]
-    return rows[-1] if rows else None
-
-
-def already_submitted(pid, course):
-    c = core.norm_course(course)
-    return any(r.get("Student_ID") == pid and core.norm_course(r.get("Course_Taken")) == c for r in get_rows())
-
-
-def courses_of(pid):
-    return [r.get("Course_Taken") for r in get_rows() if r.get("Student_ID") == pid]
-
-
-# ============================================================ page
-st.set_page_config(page_title="CogNet Advisor - Research Survey", layout="centered")
-st.title("CogNet Advisor research survey")
-st.caption("Learning styles and course outcomes · one response per completed course · about 10 minutes the "
-           "first time, 3 minutes for each further course")
-
-if "t0" not in st.session_state:
-    st.session_state.t0 = time.time()
-salt = secret("id_salt", "")
-if not salt:
-    st.sidebar.warning("Admin: set `id_salt` in Streamlit secrets so student IDs are pseudonymised with a "
-                       "private salt.")
-
-if st.session_state.get("done"):
-    st.success("Thank you, your response was saved. You can add another completed course now.")
-    if st.button("Add another course", type="primary"):
-        keep = {k: st.session_state[k] for k in ("sid", "uni_choice", "uni_other", "degree", "cur_year") if k in st.session_state}
-        st.session_state.clear()
-        st.session_state.update(keep)
-        st.rerun()
-    st.stop()
-
-# ------------------------------------------------------------ 0. consent
-with st.expander("Information and consent", expanded=True):
-    st.markdown(CONSENT_TEXT)
-consent = st.checkbox("I have read the information above and agree to take part.", key="consent")
-if not consent:
-    st.stop()
-
-# ------------------------------------------------------------ 1. about you
-st.header("1. About you")
-c1, c2 = st.columns(2)
-sid = c1.text_input("Student ID / roll number", key="sid",
-                    help="Use the SAME ID every time you add a course. It is stored only as an anonymous code.")
-uni_choice = c2.selectbox("University", UNIVERSITIES, index=None, key="uni_choice",
-                          placeholder="Select your university", help="Type to search the list.")
-uni = (c2.text_input("University name (full official name)", key="uni_other").strip()
-       if uni_choice == "Other (type the name)" else (uni_choice or ""))
-YEARS = ["1", "2", "3", "4", "5", "MS", "PhD", "Graduated"]
-if not (sid.strip() and uni.strip()):
-    st.info("Enter your student ID and university to continue.")
-    st.stop()
-pid = core.pseudonymise(sid, uni, salt)
-prof_row = existing_profile(pid)
-if prof_row:
-    # same student -> same degree and current year as their first submission (one consistent student record)
-    degree = prof_row.get("Degree") or DEGREE_PROGRAMS[0]
-    cur_year = str(prof_row.get("Year") or "1")
-    c1.text_input("Degree programme", degree, disabled=True)
-    c2.text_input("Current year of study", cur_year, disabled=True)
-    st.caption("Degree and year are taken from your first submission so all your courses belong to one record.")
-else:
-    degree = c1.selectbox("Degree programme", DEGREE_PROGRAMS, key="degree")
-    cur_year = c2.selectbox("Current year of study", YEARS, key="cur_year")
-done_courses = courses_of(pid)
-if done_courses:
-    st.caption("Courses you have already submitted: " + ", ".join(done_courses))
-
-# ------------------------------------------------------------ 2. learning style (once)
-st.header("2. Learning-style questionnaire")
-if prof_row:
-    st.success("Your learning-style profile is already on file, so you do not need to answer these questions again.")
-    ils_raw = prof_row["ILS_Raw"]
-else:
-    st.write("44 short questions. For each, choose the option that fits you **more often**. There are no right or "
-             "wrong answers.")
-    answers = []
-    for n, text in enumerate(core.ITEMS, start=1):
-        stem, a, b = core.split_item(text)
-        ch = st.radio(f"**{n}.** {stem}", [f"(a) {a}", f"(b) {b}"], index=None, key=f"ils_{n}")
-        answers.append(None if ch is None else ch[1])
-    n_missing = sum(x is None for x in answers)
-    ils_raw = "".join(answers) if n_missing == 0 else None
-    if n_missing:
-        st.warning(f"{n_missing} of 44 questions still unanswered.")
-
-# ------------------------------------------------------------ 3. course
-st.header("3. The course")
-st.write("Choose a course you have **completed** and received a final grade for.")
-course_choice = st.selectbox("Course", COURSE_NAMES, index=None, key="course_choice", placeholder="Select a course")
-course = (st.text_input("Course name", key="course_other") if course_choice == "Other / Not Listed"
-          else (course_choice or ""))
-c1, c2 = st.columns(2)
-code = c1.text_input("Course code (if known)", key="code", placeholder="e.g. CS-330")
-section = c2.text_input("Instructor or section (optional)", key="section")
-season = c1.selectbox("Semester taken", ["Spring", "Summer", "Fall"], index=None, key="season")
-t_year = c2.number_input("Year taken", min_value=2015, max_value=datetime.date.today().year, value=None,
-                         step=1, key="t_year")
-mode = c1.selectbox("Delivery", ["On campus", "Online", "Hybrid"], key="mode")
-credit = c2.selectbox("Credit hours (theory + lab)", ["Don't know", "2+1", "3+0", "3+1", "2+0", "4+0", "Other"],
-                      key="credit")
-syllabus = st.text_input("Link to the course outline / syllabus (optional, very helpful)", key="syllabus")
-completed = st.radio("Did you complete this course and receive a final grade?", ["yes", "no"], index=None,
-                     horizontal=True, key="completed")
-if course and already_submitted(pid, course):
-    st.error(f"You have already submitted '{course}'. Each course can be submitted once per student.")
-    st.stop()
-
-# ------------------------------------------------------------ 4. GPA before the course
-st.header("4. Your CGPA before this course")
-first_sem = st.checkbox("This course was in my first semester (no CGPA yet)", key="first_sem")
-gpa = None if first_sem else st.number_input(
-    "Your CGPA at the START of that semester (0-4)", min_value=0.0, max_value=4.0, value=None, step=0.01, key="gpa",
-    help="Not your current CGPA: the one you had before taking this course.")
-
-prev = [r for r in get_rows() if r.get("Student_ID") == pid and r.get("GPA") not in ("", None)]
-this_term = f"{season} {t_year}" if season and t_year else ""
-if gpa is not None and this_term:
-    same = [r for r in prev if r.get("Term_Taken") != this_term and abs(float(r["GPA"]) - float(gpa)) < 1e-9]
-    if same:
-        st.warning(f"You entered the same CGPA ({gpa:.2f}) as for {same[0].get('Term_Taken')}. Your CGPA at the start "
-                   f"of {this_term} is usually different. Please check, then continue if it is correct.")
-    clash = [r for r in prev if r.get("Term_Taken") == this_term and abs(float(r["GPA"]) - float(gpa)) > 1e-9]
-    if clash:
-        st.warning(f"For {this_term} you earlier entered a CGPA of {float(clash[0]['GPA']):.2f}. Courses in the same "
-                   f"semester should have the same starting CGPA.")
-
-# ------------------------------------------------------------ 5. course features
-st.header("5. How was the course taught?")
-st.write("How often did each of these happen in **this course**?")
-feat_ans, att = {}, None
-flat = [(k, i, s) for k, items in core.FEATURE_ITEMS.items() for i, s in enumerate(items)]
-for j, (k, i, s) in enumerate(flat):
-    v = st.radio(s, core.FREQ, index=None, horizontal=True, key=f"f_{k}_{i}")
-    feat_ans.setdefault(k, []).append(v)
-    if j == 4:
-        att = st.radio(core.ATTENTION_ITEM, core.FREQ, index=None, horizontal=True, key="attention")
-
-# ------------------------------------------------------------ 6. grade
-st.header("6. Your final grade in this course")
-fmt = st.selectbox("Grade format", ["Letter Grade (A, B, C, etc.)", "Percentage (0-100%)", "4.0 GPA Scale"],
-                   key="fmt")
-if fmt.startswith("Letter"):
-    graw = st.selectbox("Letter grade", list(core.LETTER), index=None, key="graw_l")
-elif fmt.startswith("Percentage"):
-    graw = st.number_input("Percentage", min_value=0.0, max_value=100.0, value=None, step=0.5, key="graw_p")
-else:
-    graw = st.number_input("Grade points (0-4)", min_value=0.0, max_value=4.0, value=None, step=0.01, key="graw_g")
-
-# ------------------------------------------------------------ submit
-st.divider()
-if st.button("Submit", type="primary", use_container_width=True):
-    errs = []
-    if not ils_raw:
-        errs.append("Answer all 44 learning-style questions.")
-    if any(v is None for vals in feat_ans.values() for v in vals) or att is None:
-        errs.append("Answer all statements in section 5.")
-    if season is None or t_year is None:
-        errs.append("Enter the semester and year you took the course.")
-    try:
-        final_grade = core.normalise_grade(graw, fmt)
-    except ValueError as e:
-        errs.append(str(e))
-        final_grade = None
-    rec = {"Consent": "yes", "Student_ID": pid, "University": uni.strip(), "Degree": degree, "Year": cur_year,
-           "Course_Taken": course.strip(), "Term_Taken": f"{season} {t_year}" if season and t_year else "",
-           "GPA": "" if first_sem else gpa, "GPA_Timing": "first_semester" if first_sem else "start_of_term",
-           "Course_Completed": completed or ""}
-    errs += core.validate(rec)
-    if errs:
-        for e in errs:
-            st.error(e)
-        st.stop()
-    prof = core.score_ils(ils_raw)
-    feats = core.feature_scores(feat_ans)
-    rec.update({
-        "Timestamp": local_timestamp(),
-        "Visual": prof["visual"], "Sensing": prof["sensing"], "Active": prof["active"], "Global": prof["global"],
-        "C_vis": feats["C_vis"], "C_prac": feats["C_prac"], "C_struct": feats["C_struct"],
-        "Final_Grade": final_grade, "Is_Real": "TRUE", "Survey_Version": SURVEY_VERSION,
-        "Course_Code": code.strip(), "Instructor_Section": section.strip(), "Delivery_Mode": mode,
-        "Credit_Hours": credit, "Syllabus_URL": syllabus.strip(),
-        "ILS_Raw": ils_raw, "ILS_Act_Ref": prof["ils_act_ref"], "ILS_Sen_Int": prof["ils_sen_int"],
-        "ILS_Vis_Ver": prof["ils_vis_ver"], "ILS_Seq_Glo": prof["ils_seq_glo"],
-        "Feature_Items_Raw": json.dumps(feat_ans), "Grade_Raw": graw, "Grade_Format": fmt,
-        "Attention_Check_Passed": "TRUE" if att == core.ATTENTION_ANSWER else "FALSE",
-        "Seconds_On_Form": int(time.time() - st.session_state.t0)})
-    get_rows.clear()
-    if already_submitted(pid, course):                       # re-check right before writing
-        st.error(f"You have already submitted '{course}'.")
-        st.stop()
-    try:
-        get_ws().append_row(core.build_row(rec), value_input_option="USER_ENTERED")
-    except Exception as e:
-        st.error(f"Could not save your response ({type(e).__name__}). Please try again in a minute.")
-        st.stop()
-    get_rows.clear()
-    st.session_state.done = True
-    st.rerun()
+if __name__ == "__main__":
+    main()

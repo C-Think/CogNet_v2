@@ -308,3 +308,28 @@ def test_syllabus_booklet_textbook_detection():
     assert not B._is_programme_page(syllabus) and B._is_single_syllabus(syllabus)
     assert B._is_programme_page(booklet)
     assert B._is_textbook(book, 500) and not B._is_textbook(syllabus, 4)
+
+
+def test_verifier_accepts_same_course_from_another_university():
+    from types import SimpleNamespace as NS
+    from cognet.rag.hybrid import verify_source
+    seen = {}
+
+    class LLM:
+        def __init__(self, reply): self.reply = reply
+        def invoke(self, prompt):
+            seen["prompt"] = prompt
+            return NS(content=self.reply)
+    head = [NS(page_content="CSci 435/535 Software Engineering, College of William & Mary, Spring 2013. Instructor ...")]
+    other = [NS(page_content="Weekly schedule: requirements, design, testing; team project with sprints.")]
+    ok = verify_source("Software Engineering", "Bahria",
+                       other, LLM('{"is_syllabus": true, "course_match": 0.9, "university_match": 0.0, "reason": "SE syllabus"}'),
+                       header_docs=head)
+    assert ok["accept"]                                   # different university is fine
+    assert "ANOTHER university is acceptable" in seen["prompt"] and "William & Mary" in seen["prompt"]
+    book = verify_source("Software Engineering", "Bahria", other,
+                         LLM('{"is_syllabus": false, "course_match": 0.9, "university_match": 0, "reason": "textbook"}'))
+    assert not book["accept"]
+    wrong = verify_source("Software Engineering", None, other,
+                          LLM('{"is_syllabus": true, "course_match": 0.3, "university_match": 0, "reason": "OS course"}'))
+    assert not wrong["accept"]

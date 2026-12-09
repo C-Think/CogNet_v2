@@ -115,20 +115,38 @@ def tag_chunks(chunks, course: str, source_url: str):
 
 
 # ----- source verification ------------------------------------------------------------------
-def verify_source(course: str, university: Optional[str], docs, llm) -> Dict:
-    """Cheap relevance grader. Reject syllabi of the wrong course/university before scoring."""
+LAST_VERIFICATION: Dict = {}
+
+
+def verify_source(course: str, university: Optional[str], docs, llm, header_docs=None) -> Dict:
+    """Relevance grader: is this document a syllabus/outline of THIS COURSE (at any institution)?
+
+    The old prompt asked whether it was the syllabus of the course AT the user's university and accepted only on
+    is_match, so genuine syllabi from other universities were rejected (Student_56: William & Mary, UMass, Arizona and
+    TAMU-SA Software Engineering syllabi all rejected for a Bahria student). The university is now recorded
+    (university_match) but not required: the source label already says Regional / International. The excerpt also
+    includes the document's first page, where the course title and code usually are."""
+    head = "\n".join(d.page_content[:900] for d in (header_docs or [])[:2])
     sample = "\n---\n".join(d.page_content[:600] for d in docs[:3])
-    prompt = (f"Course wanted: {course}\nUniversity wanted: {university or 'any'}\n\n"
-              f"Document excerpts:\n{sample}\n\n"
-              'Is this document the syllabus/outline of that course? Reply STRICT JSON '
-              '{"is_match": true|false, "course_match": 0-1, "university_match": 0-1, "reason": "..."}')
+    prompt = (f"Course wanted: {course}\n"
+              f"Student's university (for information only; a syllabus from ANOTHER university is acceptable): "
+              f"{university or 'any'}\n\n"
+              f"First page of the document:\n{head}\n\nOther excerpts:\n{sample}\n\n"
+              "Question: is this document the syllabus, course outline or course page of a course on this subject "
+              "(same subject; the title or code may differ, e.g. 'CSci 435 Software Engineering')? It is NOT a match if "
+              "it is a textbook, a degree/programme booklet listing many courses, or a different subject.\n"
+              'Reply STRICT JSON {"is_syllabus": true|false, "course_match": 0-1, "university_match": 0-1, '
+              '"reason": "..."}')
     try:
         raw = llm.invoke(prompt).content
         j = json.loads(re.search(r"\{.*\}", raw, re.S).group())
-        j["accept"] = bool(j.get("is_match")) and float(j.get("course_match", 0)) >= 0.6
-        return j
+        is_syl = j.get("is_syllabus", j.get("is_match", False))
+        j["accept"] = bool(is_syl) and float(j.get("course_match", 0)) >= 0.6
     except Exception:
-        return {"accept": True, "reason": "verifier failed -> accepted by default"}
+        j = {"accept": True, "reason": "verifier failed -> accepted by default"}
+    LAST_VERIFICATION.clear()
+    LAST_VERIFICATION.update(j)
+    return j
 
 
 # ----- retrieval + scoring --------------------------------------------------------------------
@@ -197,7 +215,7 @@ def extract_features_hybrid(course, university, chunks, vectorstore, llm, source
     chunks = tag_chunks(chunks, course, source_url)
     retriever = build_hybrid_retriever(chunks, vectorstore)
     evidence = retrieve_evidence(course, retriever)
-    check = verify_source(course, university, evidence["C_struct"] + evidence["C_prac"], llm)
+    check = verify_source(course, university, evidence["C_struct"] + evidence["C_prac"], llm, header_docs=chunks[:2])
     if not check["accept"]:
         return None
     feats = score_with_evidence(course, evidence, llm)

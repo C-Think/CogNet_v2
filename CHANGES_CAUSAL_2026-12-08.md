@@ -81,3 +81,12 @@
     and skipped the hybrid RAG voting.
 25. Global URL filter normalises %20/_/- and skips academic-program, scheme-of-studies, annexure, BS-/MS-<programme>.pdf,
     textbook / lecture-notes URLs (3 of 4 Data Science tries were wasted on these).
+
+## Ninth pass (after Student_56 report)
+26. Verifier (`rag/hybrid.py: verify_source`) judged "is this the syllabus of <course> AT <your university>?" and
+    accepted only on that, so genuine syllabi from other universities were rejected (Student_56: four real Software
+    Engineering syllabi - William & Mary, UMass, Arizona, TAMU-SA - and a TAMU-Commerce automata syllabus, all rejected for
+    a Bahria student; the run fell back to curated outlines). It now asks whether the document is a syllabus of THIS
+    SUBJECT at any institution (textbooks, programme booklets and other subjects still rejected), records
+    university_match for information only, and sees the document's first page (course title / code).
+27. The retrieval log now says WHY a source was rejected (verifier reason and course-match score).

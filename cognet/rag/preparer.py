@@ -708,7 +708,12 @@ class BackgroundRAGPreparer:
                 course, "\n".join([d.page_content for d in docs]))
             f["source_url"] = src
         if f is None:
-            self._log(f"{course}: source rejected by verifier ({src[:80]})")
+            try:
+                from cognet.rag.hybrid import LAST_VERIFICATION as _lv
+                why = f": {str(_lv.get('reason', ''))[:140]} (course match {float(_lv.get('course_match', 0)):.2f})"
+            except Exception:
+                why = ""
+            self._log(f"{course}: source rejected by verifier ({src[:80]}){why}")
             return None
         self._log(f"{course}: hybrid RAG ok (confidence {f.get('confidence', 0):.2f}, "
                   f"votes {f.get('n_votes', 0)})")

@@ -346,6 +346,8 @@ class BackgroundRAGPreparer:
                        "scheme_of_stud", "schemeofstud", "admission", "fee", "merit", "calendar", "roadmap", "study-plan",
                        "studyplan", "curriculum-20", "revisedcurricula", "/curricula/")
     GLOBAL_MAX_TRIES = 4                  # candidate pages/PDFs actually downloaded per course
+    LONG_DOC_PAGES = 30                   # PDFs this long are course files / lecture notes, not syllabi
+    SYLLABUS_PAGES = 12                   # ... of which only the opening pages (the syllabus part) are used
     GLOBAL_MAX_QUERIES = 3                # search calls per course in this tier (SerpApi budget)
 
     def _global_candidates(self, course, degree, country):
@@ -368,7 +370,8 @@ class BackgroundRAGPreparer:
                 fname = norm.rsplit("/", 1)[-1]
                 if (not url or url in seen or any(b in ul for b in self._NOT_A_SYLLABUS)
                         or any(b in norm for b in ("scheme of stud", "academic program", "/programs/", "programme",
-                                                   "annexure", "/books/", "textbook", "lecture notes"))
+                                                   "annexure", "/books/", "textbook", "lecture notes",
+                                                   "coursefile", "course file", "question bank", "lab manual"))
                         or re.match(r"(bs|ms|be|bsc|msc|bachelor|master|phd)s? ", fname)):
                     continue
                 seen.add(url)
@@ -707,6 +710,24 @@ class BackgroundRAGPreparer:
         if self._is_textbook(full, n_pages) and not self._is_single_syllabus(full[:15000]):
             self._log(f"{course}: PDF is a textbook / book ({n_pages} pages), not a course syllabus -> skipped")
             return None
+        if n_pages >= self.LONG_DOC_PAGES:
+            # Course files and lecture-note PDFs (Student_62: a 100+ page VJIT 'Coursefile' gave Computer Networks a
+            # practical score of 0.05) describe the theory in detail and bury the delivery information. Use only the
+            # opening pages, where a course file keeps its syllabus, and only if they read like one.
+            head = [c for c in chunks if (getattr(c, "metadata", {}) or {}).get("page", 0) < self.SYLLABUS_PAGES]
+            head_text = "\n".join(c.page_content for c in head)
+            if not head or not self._is_single_syllabus(head_text):
+                self._log(f"{course}: long document ({n_pages} pages) without a syllabus section "
+                          f"(lecture notes / course file) -> skipped")
+                return None
+            self._log(f"{course}: long document ({n_pages} pages); using only the first {self.SYLLABUS_PAGES} "
+                      f"pages (syllabus part)")
+            chunks, full = head, head_text
+            try:
+                from langchain_community.vectorstores import Chroma
+                vs = Chroma.from_documents(documents=head, embedding=self.embeddings)
+            except Exception:
+                pass                                            # keep the full index; chunks are already restricted
         if self._is_programme_page(full):                       # degree booklet / scheme of studies, not one syllabus
             scoped = self._course_scope(course, full)
             if not scoped:

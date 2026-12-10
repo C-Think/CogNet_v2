@@ -351,3 +351,36 @@ def test_course_policy_text_is_not_a_topic():
          ["generative ai policy", "ai brainstorming", "citation assistance", "grammar and style checking",
           "policies and ethics", "privacy"]]
     assert sorted(x[3] for x in sanitize_triples(C, t)) == ["policies and ethics", "privacy"]
+
+
+def test_course_file_urls_are_skipped():
+    p = BackgroundRAGPreparer.__new__(BackgroundRAGPreparer)
+    p._log = lambda *_: None
+    urls = ["https://vjit.edu.in/wp-content/uploads/2022/02/Computer-Networks-Coursefile.pdf",
+            "https://x.edu.in/cn/Computer_Networks_Question_Bank.pdf",
+            "https://cs.y.edu/cs340/computer-networks-syllabus.pdf"]
+    p._search = lambda q, n=5: [{"href": u, "title": "Computer Networks"} for u in urls] if "weekly" in q else []
+    assert [u for u, _ in p._global_candidates("Computer Networks", "BS", "Pakistan")] == [urls[2]]
+
+
+def test_long_course_file_uses_only_syllabus_pages():
+    from types import SimpleNamespace as NS
+    p = BackgroundRAGPreparer.__new__(BackgroundRAGPreparer)
+    p.log, p.university, p.llm, p.embeddings, p.graph_store = [], "MAJU", None, None, None
+    p._log = p.log.append
+    syl = ("Course description. Instructor: Dr X. Office hours Mon. Prerequisite CS 201. Grading: labs 20%. "
+           "Week 1 intro; Week 2 physical layer. Learning outcomes. Lab sessions every week.")
+    chunks = [NS(page_content=syl if i < 2 else "Unit notes: theory of routing algorithms. " * 20,
+                 metadata={"page": i}) for i in range(60)]
+    seen = {}
+    import cognet.rag.preparer as pr
+    pr.build_rag_from_pdf = lambda path, emb: object()
+    pr.load_chunks = lambda path: chunks
+    pr.extract_features_hybrid = lambda course, uni, ch, vs, llm, source_url=None: (seen.setdefault("n", len(ch)),
+                                                                                     {"C_vis": .5})[1]
+    out = p._process_pdf_path("Computer Networks", "x.pdf", "https://x/cn.pdf")
+    assert out is not None and seen["n"] == 12                   # only pages 0-11 used
+    assert any("first 12 pages" in m for m in p.log)
+    notes = [NS(page_content="Unit notes: theory. " * 30, metadata={"page": i}) for i in range(60)]
+    pr.load_chunks = lambda path: notes
+    assert p._process_pdf_path("Computer Networks", "x.pdf", "https://x/cn.pdf") is None   # no syllabus part

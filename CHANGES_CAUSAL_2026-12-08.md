@@ -138,3 +138,10 @@
     gamma[C_struct x global] 0.216). Adding university and year as controls lowered R² (35.0%) and was not adopted.
 36. The app and report headline the FIXED test split (seed 0, the app's original split): R² 41.2%, R-score +0.204,
     with the 6-split mean and range shown next to it. Report the mean and range in the paper as the main figure.
+
+## Sixteenth pass (after Student_62 report)
+37. Long PDFs (30+ pages) are course files or lecture notes, not syllabi. Only their first 12 pages are used (with
+    their own small search index, so the 3-vote scoring still runs) and only if those pages read like a syllabus;
+    otherwise the PDF is skipped. URLs containing 'coursefile', 'course file', 'question bank' or 'lab manual' are
+    skipped in the global search. Student_62: a 100+ page VJIT 'Computer-Networks-Coursefile' gave Computer Networks
+    a practical score of 0.05 and made it "clearly lower" (-0.0845).

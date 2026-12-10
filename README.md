@@ -2,8 +2,7 @@
 
 Cognitive-graph course recommendation using the Felder-Silverman Learning Style Model (FSLSM),
 retrieval-augmented course features, a course knowledge graph (Graph RAG), cross-fitted causal estimation
-and LLM-written explanations. Restructured from the working code of 2 December; the original section
-numbers are kept so you can trace every function.
+and LLM-written explanations.
 
 ```
 streamlit run app.py

@@ -1,0 +1,18 @@
+# CURATED typical outline (generic, not institution-specific; replace with your own syllabus for exact results)
+
+Course: Parallel and Distributed Computing
+Credit hours: 3
+Topics: parallel architectures; threads and shared memory; message passing; gpu computing; distributed systems models; consensus; mapreduce and big data frameworks; fault tolerance
+Week 1: parallel architectures; performance laws
+Week 2: threads and shared memory; openmp
+Programming exercise 2: implement threads and shared memory in code
+Week 3: message passing; mpi
+Programming exercise 3: implement message passing in code
+Week 4: gpu computing
+Programming exercise 4: implement gpu computing in code
+Week 5: distributed systems models; clocks
+Week 6: consensus; replication
+Week 7: mapreduce and big data frameworks
+Lab 7: hands-on laboratory session on mapreduce and big data frameworks
+Week 8: fault tolerance
+Assessment: quiz, assignment, midterm, final exam, project

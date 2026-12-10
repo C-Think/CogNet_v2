@@ -1,0 +1,19 @@
+# CURATED typical outline (generic, not institution-specific; replace with your own syllabus for exact results)
+
+Course: Human Computer Interaction
+Credit hours: 3
+Topics: human factors; design principles; user research; prototyping; interaction design; evaluation methods; accessibility; information visualization
+Week 1: human factors; usability
+Week 2: design principles
+Lecture 2: diagram and figure illustrating design principles
+Week 3: user research; personas
+Week 4: prototyping; wireframes
+Lecture 4: visualization and plot of prototyping
+Week 5: interaction design; visual design
+Lecture 5: visualization and plot of interaction design
+Week 6: evaluation methods; usability testing
+Project 6: team project applying evaluation methods
+Week 7: accessibility
+Week 8: information visualization
+Lecture 8: visualization and plot of information visualization
+Assessment: assignment, midterm, final exam, project, presentation

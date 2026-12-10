@@ -1,0 +1,23 @@
+# CURATED typical outline (generic, not institution-specific; replace with your own syllabus for exact results)
+
+Course: Computer Organization and Assembly Language
+Credit hours: 3
+Topics: number systems; instruction set architecture; assembly language basics; addressing modes; control flow; interrupts and i/o; memory hierarchy; cpu datapath and control; pipelining
+Week 1: number systems; data representation
+Week 2: instruction set architecture; registers
+Lecture 2: diagram and figure illustrating instruction set architecture
+Week 3: assembly language basics
+Lab 3: hands-on laboratory session on assembly language basics
+Week 4: addressing modes; arithmetic instructions
+Lab 4: hands-on laboratory session on addressing modes
+Week 5: control flow; procedures; the stack
+Lab 5: hands-on laboratory session on control flow
+Week 6: interrupts and i/o
+Lab 6: hands-on laboratory session on interrupts and i/o
+Week 7: memory hierarchy; cache
+Lecture 7: diagram and figure illustrating memory hierarchy
+Week 8: cpu datapath and control
+Lecture 8: diagram and figure illustrating cpu datapath and control
+Week 9: pipelining
+Lecture 9: diagram and figure illustrating pipelining
+Assessment: quiz, assignment, midterm, final exam, lab, project

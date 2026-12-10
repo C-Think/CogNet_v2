@@ -1,0 +1,24 @@
+# CURATED typical outline (generic, not institution-specific; replace with your own syllabus for exact results)
+
+Course: Data Structures and Algorithms
+Credit hours: 3
+Topics: algorithm analysis; arrays; stacks and queues; recursion; trees; balanced trees; hashing; graphs; shortest paths; sorting algorithms; dynamic programming
+Week 1: algorithm analysis; big-o notation
+Week 2: arrays; linked lists
+Programming exercise 2: implement arrays in code
+Week 3: stacks and queues
+Programming exercise 3: implement stacks and queues in code
+Week 4: recursion
+Week 5: trees; binary search trees
+Lecture 5: diagram and figure illustrating trees
+Week 6: balanced trees; avl; heaps
+Lecture 6: diagram and figure illustrating balanced trees
+Week 7: hashing
+Programming exercise 7: implement hashing in code
+Week 8: graphs; bfs; dfs
+Lecture 8: diagram and figure illustrating graphs
+Week 9: shortest paths; minimum spanning trees
+Week 10: sorting algorithms
+Programming exercise 10: implement sorting algorithms in code
+Week 11: dynamic programming; greedy algorithms
+Assessment: quiz, assignment, midterm, final exam, lab, project

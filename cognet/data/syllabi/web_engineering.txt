@@ -1,0 +1,20 @@
+# CURATED typical outline (generic, not institution-specific; replace with your own syllabus for exact results)
+
+Course: Web Engineering
+Credit hours: 3
+Topics: web architecture; html and css; javascript; server side development; databases for the web; rest apis; web security; deployment
+Week 1: web architecture; http
+Week 2: html and css
+Programming exercise 2: implement html and css in code
+Week 3: javascript; dom
+Programming exercise 3: implement javascript in code
+Week 4: server side development
+Programming exercise 4: implement server side development in code
+Week 5: databases for the web
+Lab 5: hands-on laboratory session on databases for the web
+Week 6: rest apis
+Programming exercise 6: implement rest apis in code
+Week 7: web security
+Week 8: deployment
+Lab 8: hands-on laboratory session on deployment
+Assessment: quiz, assignment, midterm, final exam, project

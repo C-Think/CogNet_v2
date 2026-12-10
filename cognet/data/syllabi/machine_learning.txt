@@ -1,0 +1,24 @@
+# CURATED typical outline (generic, not institution-specific; replace with your own syllabus for exact results)
+
+Course: Machine Learning
+Credit hours: 3
+Topics: supervised learning; logistic regression; bias variance; support vector machines; decision trees; clustering; dimensionality reduction; probabilistic models; neural networks; model evaluation; explainable machine learning
+Week 1: supervised learning; linear regression
+Programming exercise 1: implement supervised learning in code
+Week 2: logistic regression; classification
+Programming exercise 2: implement logistic regression in code
+Week 3: bias variance; regularization; cross validation
+Week 4: support vector machines; kernels
+Week 5: decision trees; random forests; boosting
+Programming exercise 5: implement decision trees in code
+Week 6: clustering; k-means; hierarchical
+Lecture 6: visualization and plot of clustering
+Week 7: dimensionality reduction; pca
+Lecture 7: visualization and plot of dimensionality reduction
+Week 8: probabilistic models; naive bayes; em
+Week 9: neural networks; backpropagation
+Programming exercise 9: implement neural networks in code
+Week 10: model evaluation; metrics; fairness
+Week 11: explainable machine learning
+Lecture 11: visualization and plot of explainable machine learning
+Assessment: quiz, assignment, midterm, final exam, project

@@ -1,0 +1,18 @@
+# CURATED typical outline (generic, not institution-specific; replace with your own syllabus for exact results)
+
+Course: Compiler Construction
+Credit hours: 3
+Topics: phases of a compiler; lexical analysis; parsing; syntax directed translation; semantic analysis; intermediate code generation; code optimization; code generation
+Week 1: phases of a compiler
+Week 2: lexical analysis
+Programming exercise 2: implement lexical analysis in code
+Week 3: parsing; ll and lr
+Lecture 3: diagram and figure illustrating parsing
+Week 4: syntax directed translation
+Week 5: semantic analysis; symbol tables
+Programming exercise 5: implement semantic analysis in code
+Week 6: intermediate code generation
+Week 7: code optimization
+Week 8: code generation; runtime environments
+Programming exercise 8: implement code generation in code
+Assessment: quiz, assignment, midterm, final exam, project

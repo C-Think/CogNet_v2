@@ -1,0 +1,24 @@
+# CURATED typical outline (generic, not institution-specific; replace with your own syllabus for exact results)
+
+Course: Object Oriented Programming
+Credit hours: 3
+Topics: classes and objects; constructors; inheritance; polymorphism; operator overloading; templates; exception handling; file i/o; design patterns
+Week 1: classes and objects
+Programming exercise 1: implement classes and objects in code
+Week 2: constructors; encapsulation
+Programming exercise 2: implement constructors in code
+Week 3: inheritance
+Programming exercise 3: implement inheritance in code
+Week 4: polymorphism; virtual functions
+Programming exercise 4: implement polymorphism in code
+Week 5: operator overloading
+Programming exercise 5: implement operator overloading in code
+Week 6: templates; generics
+Programming exercise 6: implement templates in code
+Week 7: exception handling
+Programming exercise 7: implement exception handling in code
+Week 8: file i/o; streams
+Programming exercise 8: implement file i/o in code
+Week 9: design patterns; uml basics
+Lecture 9: diagram and figure illustrating design patterns
+Assessment: quiz, assignment, midterm, final exam, lab, project

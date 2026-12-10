@@ -1,0 +1,23 @@
+# CURATED typical outline (generic, not institution-specific; replace with your own syllabus for exact results)
+
+Course: Deep Learning
+Credit hours: 3
+Topics: neural network fundamentals; optimization; convolutional neural networks; recurrent networks; attention and transformers; generative models; transfer learning; regularization and model compression; interpretability of deep models
+Week 1: neural network fundamentals; backpropagation
+Programming exercise 1: implement neural network fundamentals in code
+Week 2: optimization; initialization; batch normalization
+Programming exercise 2: implement optimization in code
+Week 3: convolutional neural networks
+Lecture 3: visualization and plot of convolutional neural networks
+Week 4: recurrent networks; lstm
+Programming exercise 4: implement recurrent networks in code
+Week 5: attention and transformers
+Lecture 5: diagram and figure illustrating attention and transformers
+Week 6: generative models; autoencoders; gans
+Lecture 6: visualization and plot of generative models
+Week 7: transfer learning; fine tuning
+Programming exercise 7: implement transfer learning in code
+Week 8: regularization and model compression
+Week 9: interpretability of deep models
+Lecture 9: visualization and plot of interpretability of deep models
+Assessment: assignment, midterm, final exam, project, presentation

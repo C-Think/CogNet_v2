@@ -1,0 +1,23 @@
+# CURATED typical outline (generic, not institution-specific; replace with your own syllabus for exact results)
+
+Course: Software Engineering
+Credit hours: 3
+Topics: software process models; requirements engineering; uml modeling; software architecture and design patterns; agile; software testing; version control; software quality; project management; maintenance and evolution
+Week 1: software process models
+Week 2: requirements engineering
+Lecture 2: diagram and figure illustrating requirements engineering
+Week 3: uml modeling; use cases; class diagrams
+Lecture 3: diagram and figure illustrating uml modeling
+Week 4: software architecture and design patterns
+Lecture 4: diagram and figure illustrating software architecture and design patterns
+Week 5: agile; scrum
+Project 5: team project applying agile
+Week 6: software testing; unit testing
+Programming exercise 6: implement software testing in code
+Week 7: version control; continuous integration
+Lab 7: hands-on laboratory session on version control
+Week 8: software quality; metrics
+Week 9: project management; estimation
+Project 9: team project applying project management
+Week 10: maintenance and evolution
+Assessment: quiz, assignment, midterm, final exam, project, presentation

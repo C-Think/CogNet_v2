@@ -1,0 +1,18 @@
+# CURATED typical outline (generic, not institution-specific; replace with your own syllabus for exact results)
+
+Course: Data Mining
+Credit hours: 3
+Topics: knowledge discovery process; data preprocessing; association rules; classification; clustering; anomaly detection; text and web mining; evaluation of mining results
+Week 1: knowledge discovery process
+Week 2: data preprocessing
+Programming exercise 2: implement data preprocessing in code
+Week 3: association rules; apriori
+Programming exercise 3: implement association rules in code
+Week 4: classification; decision trees
+Programming exercise 4: implement classification in code
+Week 5: clustering
+Lecture 5: visualization and plot of clustering
+Week 6: anomaly detection
+Week 7: text and web mining
+Week 8: evaluation of mining results
+Assessment: quiz, assignment, midterm, final exam, project

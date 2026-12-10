@@ -1,0 +1,17 @@
+# CURATED typical outline (generic, not institution-specific; replace with your own syllabus for exact results)
+
+Course: Introduction to Computer Science
+Credit hours: 3
+Topics: history and overview of computing; number systems; computer organization overview; operating systems overview; networks and the internet; programming basics; databases overview; ethics and society
+Week 1: history and overview of computing
+Week 2: number systems; data representation
+Week 3: computer organization overview
+Lecture 3: diagram and figure illustrating computer organization overview
+Week 4: operating systems overview
+Week 5: networks and the internet
+Lecture 5: diagram and figure illustrating networks and the internet
+Week 6: programming basics
+Programming exercise 6: implement programming basics in code
+Week 7: databases overview
+Week 8: ethics and society
+Assessment: quiz, assignment, midterm, final exam

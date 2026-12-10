@@ -1,0 +1,21 @@
+# CURATED typical outline (generic, not institution-specific; replace with your own syllabus for exact results)
+
+Course: Data Science
+Credit hours: 3
+Topics: introduction to data science; data collection and cleaning; exploratory data analysis; statistical inference; regression and prediction; classification and clustering; big data tools; communicating results; ethics and privacy
+Week 1: introduction to data science; workflow
+Week 2: data collection and cleaning
+Programming exercise 2: implement data collection and cleaning in code
+Week 3: exploratory data analysis; visualization
+Lecture 3: visualization and plot of exploratory data analysis
+Week 4: statistical inference
+Week 5: regression and prediction
+Programming exercise 5: implement regression and prediction in code
+Week 6: classification and clustering
+Programming exercise 6: implement classification and clustering in code
+Week 7: big data tools; databases
+Lab 7: hands-on laboratory session on big data tools
+Week 8: communicating results; dashboards
+Lecture 8: visualization and plot of communicating results
+Week 9: ethics and privacy
+Assessment: quiz, assignment, midterm, final exam, project, presentation

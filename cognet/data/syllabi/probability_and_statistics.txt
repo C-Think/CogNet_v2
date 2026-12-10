@@ -1,0 +1,16 @@
+# CURATED typical outline (generic, not institution-specific; replace with your own syllabus for exact results)
+
+Course: Probability and Statistics
+Credit hours: 3
+Topics: probability axioms; random variables; expectation and variance; joint distributions; sampling; estimation; hypothesis testing; regression and correlation
+Week 1: probability axioms; conditional probability
+Week 2: random variables; distributions
+Week 3: expectation and variance
+Week 4: joint distributions; covariance
+Week 5: sampling; central limit theorem
+Lecture 5: visualization and plot of sampling
+Week 6: estimation; confidence intervals
+Week 7: hypothesis testing
+Week 8: regression and correlation
+Lecture 8: visualization and plot of regression and correlation
+Assessment: quiz, assignment, midterm, final exam

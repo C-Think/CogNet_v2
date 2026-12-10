@@ -1,0 +1,22 @@
+# CURATED typical outline (generic, not institution-specific; replace with your own syllabus for exact results)
+
+Course: Natural Language Processing
+Credit hours: 3
+Topics: text preprocessing; language models; word embeddings; text classification; sequence labeling; syntactic parsing; neural sequence models; transformers and pretrained language models; machine translation; evaluation and bias in nlp
+Week 1: text preprocessing; tokenization
+Programming exercise 1: implement text preprocessing in code
+Week 2: language models; n-grams
+Week 3: word embeddings
+Lecture 3: visualization and plot of word embeddings
+Week 4: text classification
+Programming exercise 4: implement text classification in code
+Week 5: sequence labeling; part of speech tagging; hidden markov models
+Week 6: syntactic parsing
+Lecture 6: diagram and figure illustrating syntactic parsing
+Week 7: neural sequence models; attention
+Lecture 7: diagram and figure illustrating neural sequence models
+Week 8: transformers and pretrained language models
+Programming exercise 8: implement transformers and pretrained language models in code
+Week 9: machine translation; summarization
+Week 10: evaluation and bias in nlp
+Assessment: quiz, assignment, midterm, final exam, project

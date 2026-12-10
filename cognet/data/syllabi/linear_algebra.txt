@@ -1,0 +1,17 @@
+# CURATED typical outline (generic, not institution-specific; replace with your own syllabus for exact results)
+
+Course: Linear Algebra
+Credit hours: 3
+Topics: systems of linear equations; matrices and determinants; vector spaces; linear independence; linear transformations; eigenvalues and eigenvectors; orthogonality; singular value decomposition
+Week 1: systems of linear equations; gaussian elimination
+Week 2: matrices and determinants
+Week 3: vector spaces; subspaces
+Week 4: linear independence; basis; dimension
+Week 5: linear transformations
+Lecture 5: visualization and plot of linear transformations
+Week 6: eigenvalues and eigenvectors
+Lecture 6: visualization and plot of eigenvalues and eigenvectors
+Week 7: orthogonality; least squares
+Week 8: singular value decomposition
+Lecture 8: visualization and plot of singular value decomposition
+Assessment: quiz, assignment, midterm, final exam

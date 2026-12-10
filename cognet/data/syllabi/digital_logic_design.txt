@@ -1,0 +1,20 @@
+# CURATED typical outline (generic, not institution-specific; replace with your own syllabus for exact results)
+
+Course: Digital Logic Design
+Credit hours: 3
+Topics: number systems; logic gates; combinational circuits; flip flops and latches; sequential circuits; finite state machines; memory and programmable logic; hardware description language
+Week 1: number systems; boolean algebra
+Week 2: logic gates; karnaugh maps
+Lecture 2: diagram and figure illustrating logic gates
+Week 3: combinational circuits; adders; multiplexers
+Lab 3: hands-on laboratory session on combinational circuits
+Week 4: flip flops and latches
+Lecture 4: diagram and figure illustrating flip flops and latches
+Week 5: sequential circuits; counters; registers
+Lab 5: hands-on laboratory session on sequential circuits
+Week 6: finite state machines
+Lecture 6: diagram and figure illustrating finite state machines
+Week 7: memory and programmable logic
+Week 8: hardware description language; verilog
+Lab 8: hands-on laboratory session on hardware description language
+Assessment: quiz, assignment, midterm, final exam, lab

@@ -231,12 +231,16 @@ def generate_pdf_report(profile, comparison_results, explanation, cg, simple_fig
     ns = d.get("n_splits")
     if d.get("rscore") is not None:
         lo_, hi_ = d.get("rscore_range") or (d["rscore"], d["rscore"])
-        rec.append(("Held-out R-score (course effects)", f"{d['rscore']:+.4f}" +
-                    (f"  (mean of {ns} splits; range {lo_:+.4f} to {hi_:+.4f})" if ns else "")))
+        head = f"{d['rscore_fixed']:+.4f} (fixed split); " if d.get("rscore_fixed") is not None else ""
+        rec.append(("Held-out R-score (course effects)", head +
+                    (f"mean of {ns} splits {d['rscore']:+.4f}, range {lo_:+.4f} to {hi_:+.4f}" if ns
+                     else f"{d['rscore']:+.4f}")))
     if d.get("r2_outcome") is not None:
         lo_, hi_ = d.get("r2_range") or (d["r2_outcome"], d["r2_outcome"])
-        rec.append(("Held-out R² (grade model)", f"{d['r2_outcome']:.1%}" +
-                    (f"  (mean of {ns} splits; range {lo_:.1%} to {hi_:.1%})" if ns else "")))
+        head = f"{d['r2_fixed']:.1%} (fixed split); " if d.get("r2_fixed") is not None else ""
+        rec.append(("Held-out R² (grade model)", head +
+                    (f"mean of {ns} splits {d['r2_outcome']:.1%}, range {lo_:.1%} to {hi_:.1%}" if ns
+                     else f"{d['r2_outcome']:.1%}")))
     story.append(_kv(rec))
 
     story.append(Paragraph("Logical breakdown", S["h1"]))

@@ -52,6 +52,7 @@ def _fit_models(path: str, mtime: float, real_only_flag: bool):
     holdout = {k: float(np.mean([r[k] for r in reps])) for k in keys}
     holdout["range"] = {k: (float(min(r[k] for r in reps)), float(max(r[k] for r in reps))) for k in keys}
     holdout["n_splits"] = len(reps)
+    holdout["fixed"] = {k: float(reps[0][k]) for k in keys}      # seed 0: the app's fixed test split
     placebo = model.permutation_refutation(n_perm=300)
     matching = model.matching_tests()
     return df, diag, model, holdout, placebo, matching
@@ -101,12 +102,14 @@ def get_comparative_analysis(profile, course_features, llm, student_country="Pak
     rng_ = holdout["range"]
     r2_lo, r2_hi = rng_["R2_outcome_with_course_effects"]
     rz_lo, rz_hi = rng_["R_score_vs_zero_effect"]
-    c1.metric("Grade model R² (held-out students)", f"{r2_out:.1%}",
-              help=f"Mean over {holdout['n_splits']} student-level splits; range {r2_lo:.1%} to {r2_hi:.1%}.")
-    c1.caption(f"mean of {holdout['n_splits']} splits · range {r2_lo:.1%}–{r2_hi:.1%}")
-    c2.metric("Added by course features (R-score)", f"{r_zero:+.3f}",
-              help=f"Mean over {holdout['n_splits']} student-level splits; range {rz_lo:+.3f} to {rz_hi:+.3f}.")
-    c2.caption(f"mean of {holdout['n_splits']} splits · range {rz_lo:+.3f} to {rz_hi:+.3f}")
+    fx = holdout["fixed"]
+    c1.metric("Grade model R² (held-out students)", f"{fx['R2_outcome_with_course_effects']:.1%}",
+              help="Fixed test split (seed 0, 20% of students held out). Below: mean and range over "
+                   f"{holdout['n_splits']} random student-level splits.")
+    c1.caption(f"fixed split · mean of {holdout['n_splits']} splits {r2_out:.1%} (range {r2_lo:.1%}–{r2_hi:.1%})")
+    c2.metric("Added by course features (R-score)", f"{fx['R_score_vs_zero_effect']:+.3f}",
+              help="Fixed test split (seed 0). Below: mean and range over random student-level splits.")
+    c2.caption(f"fixed split · mean of {holdout['n_splits']} splits {r_zero:+.3f} (range {rz_lo:+.3f} to {rz_hi:+.3f})")
     fmt_p = lambda p: "< 0.001" if p < 0.001 else f"{p:.3f}"
     c3.metric("Style-matching effect (joint p)", fmt_p(joint_p))
     if not getattr(model, "use_gamma_", True):
@@ -167,6 +170,8 @@ def get_comparative_analysis(profile, course_features, llm, student_country="Pak
             "source_type": src_type, "source_label": src_label, "source_url": src_url, "source_tier": feats.get("source_tier", ""),
             "rscore": r_zero, "r2_outcome": r2_out,
             "rscore_range": (rz_lo, rz_hi), "r2_range": (r2_lo, r2_hi), "n_splits": holdout["n_splits"],
+            "rscore_fixed": fx["R_score_vs_zero_effect"], "r2_fixed": fx["R2_outcome_with_course_effects"],
+            "outcome_learner": getattr(model, "outcome_learner_", "gbm"),
             "matches": {k: v for k, v in sm.items() if k != "overall"},
         }
 

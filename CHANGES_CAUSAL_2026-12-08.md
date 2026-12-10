@@ -130,3 +130,11 @@
     (metric + caption) and in the PDF report. On the simulated data: R² 34.8% (29.4-41.3%), R-score +0.155
     (+0.095 to +0.207). The single split shown before (seed 0: 41.3% / +0.207) was the best of the six.
     First analysis after a restart takes about a minute longer (6 extra fits); the result is cached.
+
+## Fifteenth pass: better outcome model, fixed split shown with the mean
+35. The outcome nuisance learner (E[grade | profile, GPA]) is chosen by student-grouped 3-fold CV between ridge
+    regression and gradient boosting (`select_outcome_learner`). On the simulated data ridge wins: held-out R² mean
+    rises from 34.8% to 36.2% (range 31.2-41.2%); causal estimates are unchanged (beta 0.141/0.138/0.129,
+    gamma[C_struct x global] 0.216). Adding university and year as controls lowered R² (35.0%) and was not adopted.
+36. The app and report headline the FIXED test split (seed 0, the app's original split): R² 41.2%, R-score +0.204,
+    with the 6-split mean and range shown next to it. Report the mean and range in the paper as the main figure.

@@ -10,6 +10,8 @@ Differences from the 2 Dec version
 Return contract is unchanged: (best_course, results, explanation, df).
 """
 import json
+
+from cognet.faithfulness import check_explanation, log_result
 import re
 import os
 from typing import Dict, Optional
@@ -312,7 +314,16 @@ def get_comparative_analysis(profile, course_features, llm, student_country="Pak
                 "Be encouraging and transparent. Do not use markdown or asterisks.")),
             HumanMessage(content=f"Results: {json.dumps({k: {kk: vv for kk, vv in v.items() if kk in ('ite','ite_ci','predicted_grade','fit_score')} for k, v in results.items()}, default=float)}")])
         final_exp = safe_llm_call(prompt | llm | StrOutputParser(), {})
+        _exp_source = "llm"
     except Exception:
+        _exp_source = "fallback"
         final_exp = (f"{best_course} is recommended. {note} The course is {nat} and {lab}, fitting your profile "
                      f"({profile_text}). {breakdown}" + (f" Relevant course content: {'; '.join(graph_facts[:3])}." if graph_facts else ""))
+    try:
+        _faith = check_explanation(final_exp, best_course, best, profile, graph_facts,
+                                   prompt_text=f"{note} {breakdown}",
+                                   allowed_courses=[str(c) for c in table["course"]])
+        log_result(_faith, best_course, _exp_source)
+    except Exception:
+        pass
     return best_course, results, final_exp, df

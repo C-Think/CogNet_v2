@@ -153,3 +153,14 @@
     "Python Data Science and Machine Learning Bootcamp" outline had become the Data Science syllabus.
 39. tests/test_graph_and_data.py::test_dataset_cleaning rewritten: it expected header rows in the old 5,000-row raw
     file; it now checks the same cleaning on a deliberately messy copy. Full suite: 54 passed.
+
+## 2026-12-10 — paper evaluations
+40. `cognet/policy_eval.py` + `scripts/run_policy_eval.py`: policy comparison by full-information replay
+    (student-held-out, 5-fold GroupKFold). Every candidate course's grade is observed, so the value of each policy's
+    choice is an observed grade (no imputation, no propensity weights). Baselines: random, popularity,
+    rule-based FSLSM style matching, gradient-boosting predictor; oracle upper bound; paired bootstrap CIs.
+    Writes results/policy_*.csv.
+41. `cognet/faithfulness.py`: deterministic claim-level check of the LLM explanation (numbers, recommended course,
+    stated preferences, feature direction, course content vs graph facts). Runs after every explanation, shown as a
+    new section in the PDF report, and logged to logs/faithfulness.jsonl for the aggregate table.
+42. tests/test_policy_and_faithfulness.py (3 tests). Suite: 57 passed.

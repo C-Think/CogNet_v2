@@ -444,6 +444,24 @@ def generate_pdf_report(profile, comparison_results, explanation, cg, simple_fig
     story.append(Paragraph("Master causal explanation", S["h1"]))
     for para in [p.strip() for p in re.split(r"\n\s*\n", str(explanation or "")) if p.strip()]:
         story.append(Paragraph(escape(para).replace("\n", " "), S["expl"]))
+    try:
+        from cognet.faithfulness import LAST_FAITHFULNESS as _F
+    except Exception:
+        _F = {}
+    if _F and _F.get("course") == best and _F.get("n_claims"):
+        story.append(Paragraph("Explanation faithfulness check", S["h2"]))
+        story.append(_kv([
+            ["Checkable claims", f"{_F['n_claims']} in {_F['sentences_with_claims']} of {_F['n_sentences']} sentences"],
+            ["Supported", str(_F["supported"])],
+            ["Contradicted (wrong number, side or direction)", str(_F["contradicted"])],
+            ["Content claim not found in course graph", str(_F["not_found"])],
+            ["Faithfulness", f"{_F['faithfulness']:.0%}"],
+            ["Explanation source", "LLM" if _F.get("source") == "llm" else "template fallback"]]))
+        bad = [c for c in _F.get("claims", []) if c["label"] != "supported"][:6]
+        if bad:
+            story.append(_table(["Type", "Claim", "Result"],
+                                [[c["type"], c["claim"], c["label"].replace("_", " ")] for c in bad],
+                                [0.16, 0.62, 0.22]))
 
     class _C(_NumberedCanvas):
         footer_left = f"CogNet Advisor Report · {student_name} · {best}"

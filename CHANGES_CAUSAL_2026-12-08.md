@@ -105,3 +105,28 @@
     record exactly.
     DATA: before combining v1 data with v2 survey data, run the survey repo's `scripts/fix_v1_global.py` on the v1 rows,
     otherwise the two parts of the dataset use opposite meanings of Global.
+
+## Twelfth pass (after Student_60 report)
+30. University search no longer returns degree-programme pages as a course syllabus: `_is_degree_url` rejects URLs like
+    .../bs-artificial-intelligence/, .../academic-programs/..., bare home pages, and the search moves on to the next
+    result. HTML pages at such URLs are treated as programme pages (course section used, or skipped). Student_60: the
+    SZABIST BS-AI degree page had become the "Artificial Intelligence" syllabus (features 0.20/0.10/0.20, impact -0.1255).
+31. Course-policy text is no longer turned into topics ('generative ai policy', 'ai brainstorming', 'citation
+    assistance', 'grammar and style checking', 'academic integrity', 'office hours' ...). Real content such as
+    'policies and ethics' is kept.
+32. DATA: with the v11 quiz fix live, the dataset's Global column must be corrected too (see
+    CogNet_Advisory_Data_globalfixed.csv, delivered separately). On the corrected data gamma[C_struct x global] = -0.219
+    (p < 0.001): structured courses help SEQUENTIAL learners, as FSLSM theory predicts; the app's polarity follows.
+
+## Thirteenth pass: lean data
+33. data/CogNet_Advisory_Data.csv reduced to the 14 columns the code reads (Student_ID, Course_Taken, Visual, Sensing,
+    Active, Global, GPA, C_vis, C_prac, C_struct, Final_Grade, University, Year, Is_Real). Is_Real = FALSE for all
+    4,000 rows: they are simulated (no profile lies on the 1/22 grid a 44-item ILS produces). The app then uses all
+    rows and says so; once real survey rows (Is_Real = TRUE) are appended, the "real rows only" option appears.
+    Point 32 (Global correction) is WITHDRAWN: the dataset was never scored by the old survey tool.
+
+## Fourteenth pass: honest held-out metrics
+34. Held-out R² and R-score are now the MEAN over 6 random student-level splits, with min-max range, in the app
+    (metric + caption) and in the PDF report. On the simulated data: R² 34.8% (29.4-41.3%), R-score +0.155
+    (+0.095 to +0.207). The single split shown before (seed 0: 41.3% / +0.207) was the best of the six.
+    First analysis after a restart takes about a minute longer (6 extra fits); the result is cached.

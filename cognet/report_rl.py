@@ -228,10 +228,15 @@ def generate_pdf_report(profile, comparison_results, explanation, cg, simple_fig
            ("Final predicted grade", f"{d.get('predicted_grade', 0):.3f}"),
            ("Recommendation basis", basis_txt),
            ("Credit hours", d.get("credit_hours", "Unknown")), ("Source", d.get("source_label", ""))]
+    ns = d.get("n_splits")
     if d.get("rscore") is not None:
-        rec.append(("Held-out R-score (course effects)", f"{d['rscore']:+.4f}"))
+        lo_, hi_ = d.get("rscore_range") or (d["rscore"], d["rscore"])
+        rec.append(("Held-out R-score (course effects)", f"{d['rscore']:+.4f}" +
+                    (f"  (mean of {ns} splits; range {lo_:+.4f} to {hi_:+.4f})" if ns else "")))
     if d.get("r2_outcome") is not None:
-        rec.append(("Held-out R² (grade model)", f"{d['r2_outcome']:.1%}"))
+        lo_, hi_ = d.get("r2_range") or (d["r2_outcome"], d["r2_outcome"])
+        rec.append(("Held-out R² (grade model)", f"{d['r2_outcome']:.1%}" +
+                    (f"  (mean of {ns} splits; range {lo_:.1%} to {hi_:.1%})" if ns else "")))
     story.append(_kv(rec))
 
     story.append(Paragraph("Logical breakdown", S["h1"]))

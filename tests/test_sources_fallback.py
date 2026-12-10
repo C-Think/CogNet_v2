@@ -333,3 +333,21 @@ def test_verifier_accepts_same_course_from_another_university():
     wrong = verify_source("Software Engineering", None, other,
                           LLM('{"is_syllabus": true, "course_match": 0.3, "university_match": 0, "reason": "OS course"}'))
     assert not wrong["accept"]
+
+
+def test_degree_pages_are_not_course_outlines():
+    B = BackgroundRAGPreparer
+    assert B._is_degree_url("https://szabist-isb.edu.pk/computer-sciences/bs-artificial-intelligence/")
+    assert B._is_degree_url("https://szabist.edu.pk/bs-computer-science/")
+    assert B._is_degree_url("https://seecs.nust.edu.pk/department-page/bachelors-of-science-in-artificial-int")
+    assert not B._is_degree_url("https://nust.edu.pk/wp-content/uploads/course_content_files/489790813_CS-272,Artificial%20Intelligence.pdf")
+    assert not B._is_degree_url("https://omscs.gatech.edu/sites/default/files/documents/Syllabi/CS%206250%202025-2.pdf")
+
+
+def test_course_policy_text_is_not_a_topic():
+    from cognet.graph.store import sanitize_triples
+    C = "information security and ethics"
+    t = [(C, "Course", "COVERS", x, "Topic") for x in
+         ["generative ai policy", "ai brainstorming", "citation assistance", "grammar and style checking",
+          "policies and ethics", "privacy"]]
+    assert sorted(x[3] for x in sanitize_triples(C, t)) == ["policies and ethics", "privacy"]

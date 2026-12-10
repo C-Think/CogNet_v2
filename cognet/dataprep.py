@@ -165,6 +165,9 @@ def real_flag_info(path: str) -> Dict:
     vals = d["is_real"]
     info["n_real"] = int((vals == True).sum())  # noqa: E712
     n_false, n_nan = int((vals == False).sum()), int(vals.isna().sum())  # noqa: E712
+    if info["n_real"] == 0 and n_false == len(d):
+        info["reason"] = f"all {len(d):,} rows are simulated (Is_Real = FALSE)"
+        return info
     if info["n_real"] == 0 or (n_false == 0 and n_nan == 0):
         info["reason"] = (f"column '{info['column']}' has no mix of TRUE and FALSE "
                           f"({info['n_real']} TRUE, {n_false} FALSE, {n_nan} unreadable)")

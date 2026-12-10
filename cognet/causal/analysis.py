@@ -35,13 +35,23 @@ from cognet.utils import safe_llm_call
 TIE_BREAK = "model"
 
 
-@st.cache_resource(show_spinner="Fitting causal model on the dataset (first run only)...")
+HOLDOUT_SPLITS = 6
+
+
+@st.cache_resource(show_spinner="Fitting the causal model and checking it on 6 held-out splits (first run only, "
+                                "about a minute)...")
 def _fit_models(path: str, mtime: float, real_only_flag: bool):
     df, diag = load_and_clean(path)
     if real_only_flag:
         df = real_only(df)
     model = CausalAdvisor(n_estimators=100).fit(df)
-    holdout = train_test_report(df, n_estimators=100)
+    # Held-out metrics over HOLDOUT_SPLITS random student-level splits (mean, min, max): one split can be lucky
+    # (seed 0 gave R2 41.3% while the six-split mean is about 35%), so the app reports what the paper reports.
+    reps = [train_test_report(df, seed=s, n_estimators=100) for s in range(HOLDOUT_SPLITS)]
+    keys = ("R_score_vs_zero_effect", "R_score_vs_constant_effect", "R2_outcome_with_course_effects")
+    holdout = {k: float(np.mean([r[k] for r in reps])) for k in keys}
+    holdout["range"] = {k: (float(min(r[k] for r in reps)), float(max(r[k] for r in reps))) for k in keys}
+    holdout["n_splits"] = len(reps)
     placebo = model.permutation_refutation(n_perm=300)
     matching = model.matching_tests()
     return df, diag, model, holdout, placebo, matching
@@ -88,8 +98,15 @@ def get_comparative_analysis(profile, course_features, llm, student_country="Pak
     equiv = model.equivalence_tests(delta=0.10)
     ruled_out = bool(equiv.iloc[:, -1].all())
     c1, c2, c3 = st.columns(3)
-    c1.metric("Grade model R² (held-out students)", f"{r2_out:.1%}")
-    c2.metric("Added by course features (R-score)", f"{r_zero:+.3f}")
+    rng_ = holdout["range"]
+    r2_lo, r2_hi = rng_["R2_outcome_with_course_effects"]
+    rz_lo, rz_hi = rng_["R_score_vs_zero_effect"]
+    c1.metric("Grade model R² (held-out students)", f"{r2_out:.1%}",
+              help=f"Mean over {holdout['n_splits']} student-level splits; range {r2_lo:.1%} to {r2_hi:.1%}.")
+    c1.caption(f"mean of {holdout['n_splits']} splits · range {r2_lo:.1%}–{r2_hi:.1%}")
+    c2.metric("Added by course features (R-score)", f"{r_zero:+.3f}",
+              help=f"Mean over {holdout['n_splits']} student-level splits; range {rz_lo:+.3f} to {rz_hi:+.3f}.")
+    c2.caption(f"mean of {holdout['n_splits']} splits · range {rz_lo:+.3f} to {rz_hi:+.3f}")
     fmt_p = lambda p: "< 0.001" if p < 0.001 else f"{p:.3f}"
     c3.metric("Style-matching effect (joint p)", fmt_p(joint_p))
     if not getattr(model, "use_gamma_", True):
@@ -100,7 +117,8 @@ def get_comparative_analysis(profile, course_features, llm, student_country="Pak
     matching_supported = bool(joint_p < 0.05)
     if effects_detected:
         st.success(f"Course-content effects are detected: shuffled-treatment placebo p = {fmt_p(placebo['perm_p'])}, "
-                   f"held-out R-score {r_zero:+.3f} (vs constant-effect model {r_const:+.3f}). "
+                   f"held-out R-score {r_zero:+.3f} (mean of {holdout['n_splits']} splits, range {rz_lo:+.3f} to {rz_hi:+.3f}; "
+                   f"constant-effect model {r_const:+.3f}). "
                    + ("Learning-style matching changes these effects (joint p = " + fmt_p(joint_p) + ")."
                       if matching_supported else "No evidence that learning-style matching changes them."))
     elif ruled_out:
@@ -148,6 +166,7 @@ def get_comparative_analysis(profile, course_features, llm, student_country="Pak
             "credit_hours": feats.get("credit_hours", "Unknown"),
             "source_type": src_type, "source_label": src_label, "source_url": src_url, "source_tier": feats.get("source_tier", ""),
             "rscore": r_zero, "r2_outcome": r2_out,
+            "rscore_range": (rz_lo, rz_hi), "r2_range": (r2_lo, r2_hi), "n_splits": holdout["n_splits"],
             "matches": {k: v for k, v in sm.items() if k != "overall"},
         }
 

@@ -304,10 +304,29 @@ class BackgroundRAGPreparer:
                     cd = ".pk" if country.lower() == "pakistan" else ".edu" if country.lower() == "usa" else ""
                     if cd and cd not in ul:
                         continue
+                    if self._is_degree_url(url) or any(b in ul for b in self._NOT_A_SYLLABUS):
+                        self._log(f"{course}: skipping {url[:70]} (degree/programme page, not a course outline)")
+                        continue
                     return (url, 'pdf' if '.pdf' in ul else 'html')
         except Exception:
             pass
         return None
+
+    @staticmethod
+    def _is_degree_url(url: str) -> bool:
+        """URL of a DEGREE page (e.g. .../computer-sciences/bs-artificial-intelligence/), not a course outline.
+        Student_60: SZABIST's BS-AI programme page was accepted as the 'Artificial Intelligence' syllabus."""
+        from urllib.parse import unquote, urlparse
+        path = unquote(urlparse(url).path.lower()).strip("/")
+        segs = [re.sub(r"[\s_]+", "-", x) for x in path.split("/") if x]
+        if not segs:
+            return True                                        # bare home page
+        last = re.sub(r"\.(html?|php|aspx?|pdf)$", "", segs[-1])
+        degree = re.match(r"(bs|ms|be|bsc|msc|mphil|phd|bachelors?|masters?|associate|adp)-", last) or \
+            last in ("bs", "ms", "phd", "undergraduate", "postgraduate", "programs", "programmes")
+        prog = any(x in ("programs", "programmes", "academic-programs", "degree-programs", "admissions", "departments")
+                   for x in segs)
+        return bool(degree or prog)
 
     def _search_course_outline(self, course, degree, country, university=None):
         qs = []
@@ -665,7 +684,8 @@ class BackgroundRAGPreparer:
     def _process_html_url(self, course, url):
         scraped = self._scrape_course_page(url)
         scoped_used = False
-        if scraped and self._is_programme_page(scraped):
+        if scraped and (self._is_programme_page(scraped) or
+                        (self._is_degree_url(url) and not self._is_single_syllabus(scraped))):
             scoped = self._course_scope(course, scraped)
             scoped_used = bool(scoped)
             self._log(f"{course}: {url[:60]} is a programme page; " + ("using the section about this course" if scoped else "no course-specific section, skipping it"))

@@ -321,6 +321,21 @@ def sanitize_triples(course: str, triples: Iterable[Triple]) -> List[Triple]:
     return _merge_truncated_topics(_clean_topic_names(out))
 
 
+# Course-policy / logistics text that syllabi contain but that is not course CONTENT (Student_60: an AI-use policy
+# produced 'generative ai policy', 'ai brainstorming', 'citation assistance', 'grammar and style checking' as topics).
+_POLICY_PHRASES = ("generative ai policy", "ai policy", "use of ai", "ai tools", "ai brainstorming", "brainstorming",
+                   "citation assistance", "grammar and style", "research assistance", "concept understanding",
+                   "academic integrity", "academic honesty", "honor code", "plagiarism", "attendance",
+                   "office hours", "late submission", "late policy", "grading policy", "grading scale",
+                   "accommodation", "disability services", "course logistics", "course policies", "makeup exam",
+                   "make-up exam", "contact information", "textbook", "required reading", "course schedule")
+
+
+def _is_policy_topic(name: str) -> bool:
+    n = _n(name)
+    return any(p in n for p in _POLICY_PHRASES)
+
+
 _PLACEHOLDER = re.compile(r"^(chapter|chapters|ch|lecture|lec|week|unit|module|part|section|session|topic|day|class)"
                           r"\s*[\divx]+(\s*[-–&,]\s*[\divx]+)*$")
 
@@ -351,8 +366,8 @@ def _clean_topic_names(triples: List[Triple]) -> List[Triple]:
             t = clean(t)
         if r == "ASSESSED_BY":
             tt = "Assessment"
-        if (ht == "Topic" and (not h or _PLACEHOLDER.match(_n(h)))) or \
-           (tt == "Topic" and (not t or _PLACEHOLDER.match(_n(t)))):
+        if (ht == "Topic" and (not h or _PLACEHOLDER.match(_n(h)) or _is_policy_topic(h))) or \
+           (tt == "Topic" and (not t or _PLACEHOLDER.match(_n(t)) or _is_policy_topic(t))):
             continue
         staged.append((h, ht, r, t, tt))
     first = {}                                   # canonical key -> first spelling seen (keeps syllabus wording)

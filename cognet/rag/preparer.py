@@ -345,6 +345,21 @@ class BackgroundRAGPreparer:
     _NOT_A_SYLLABUS = ("booklet", "prospectus", "brochure", "handbook", "catalog", "catalogue", "scheme-of-stud",
                        "scheme_of_stud", "schemeofstud", "admission", "fee", "merit", "calendar", "roadmap", "study-plan",
                        "studyplan", "curriculum-20", "revisedcurricula", "/curricula/")
+    # Commercial training providers and document-sharing sites: their "syllabi" are bootcamps or uploaded copies,
+    # not university courses (Student_63: a Noble Desktop data-science bootcamp became the Data Science syllabus).
+    _NON_ACADEMIC = ("bootcamp", "nobledesktop", "udemy.", "coursera.", "simplilearn", "edureka", "geeksforgeeks",
+                     "javatpoint", "tutorialspoint", "datacamp", "codecademy", "upgrad", "greatlearning",
+                     "intellipaat", "w3schools", "scribd.", "slideshare.", "studocu.", "coursehero.", "academia.edu",
+                     "researchgate.", "amazon.", "pdfcoffee", "dokumen.pub", "vdoc.pub")
+
+    @staticmethod
+    def _is_academic_host(url: str) -> bool:
+        """University / college host: *.edu, *.edu.xx, *.ac.xx, or a host naming a university, college or institute."""
+        from urllib.parse import urlparse
+        host = urlparse(url).netloc.lower().split(":")[0]
+        return bool(re.search(r"(\.edu|\.edu\.[a-z]{2}|\.ac\.[a-z]{2})$", host)
+                    or re.search(r"univ|college|institut|\buni-|polytechnic|school", host))
+
     GLOBAL_MAX_TRIES = 4                  # candidate pages/PDFs actually downloaded per course
     LONG_DOC_PAGES = 30                   # PDFs this long are course files / lecture notes, not syllabi
     SYLLABUS_PAGES = 12                   # ... of which only the opening pages (the syllabus part) are used
@@ -379,7 +394,11 @@ class BackgroundRAGPreparer:
                 hit = sum(t in text for t in toks) / max(1, len(toks))      # course words in URL or title
                 if hit < 0.5:
                     continue                                                 # page is probably about another course
-                scored.append((hit + (0.1 if ".pdf" in ul else 0.0), url))
+                if any(m in ul for m in self._NON_ACADEMIC):
+                    continue                                                 # bootcamp / training company / doc-share
+                # university hosts are tried first; other hosts (e.g. a lecturer's own site) only after them
+                scored.append((hit + (0.1 if ".pdf" in ul else 0.0) + (1.0 if self._is_academic_host(url) else 0.0),
+                               url))
             for _, url in sorted(scored, reverse=True):
                 yield url, ("pdf" if ".pdf" in url.lower().split("?")[0] else "html")
 

@@ -384,3 +384,16 @@ def test_long_course_file_uses_only_syllabus_pages():
     notes = [NS(page_content="Unit notes: theory. " * 30, metadata={"page": i}) for i in range(60)]
     pr.load_chunks = lambda path: notes
     assert p._process_pdf_path("Computer Networks", "x.pdf", "https://x/cn.pdf") is None   # no syllabus part
+
+
+def test_bootcamps_skipped_and_universities_first():
+    p = BackgroundRAGPreparer.__new__(BackgroundRAGPreparer)
+    p._log = lambda *_: None
+    urls = ["https://www.nobledesktop.com/outlines/python-data-science-and-machine-learning-bootcamp-syllabus.pdf",
+            "https://davidinouye.com/course/data-science-syllabus.pdf",
+            "https://www.cs.someuni.edu/ds/data-science-syllabus.pdf",
+            "https://www.x.ac.uk/teaching/data-science-syllabus.pdf"]
+    p._search = lambda q, n=5: [{"href": u, "title": "Data Science syllabus"} for u in urls] if "weekly" in q else []
+    got = [u for u, _ in p._global_candidates("Data Science", "BS", "Pakistan")]
+    assert urls[0] not in got                                    # bootcamp skipped
+    assert set(got[:2]) == {urls[2], urls[3]} and got[2] == urls[1]   # universities first, personal site after

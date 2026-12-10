@@ -39,10 +39,22 @@ def test_university_variants_merge():
     assert s.nunique() == 2
 
 
-def test_dataset_cleaning():
-    df, d = load_and_clean(DATA)
-    assert d["header_rows_dropped"] >= 1 and len(df) > 4900
+def test_dataset_cleaning(tmp_path):
+    """Loader cleaning on a deliberately messy copy of the data: a stray header row mid-file is dropped and
+    spelling variants of one university map to one canonical name. (The shipped dataset is already clean,
+    so the old test that expected header rows in it no longer applied.)"""
+    import pandas as pd
+    d = pd.read_csv(DATA).head(40)
+    d.loc[3, "University"] = "national university of sciences & technology "
+    d.loc[5, "University"] = "Natl University of Sciences and Technology"
+    hdr = pd.DataFrame([d.columns.tolist()], columns=d.columns)
+    messy = tmp_path / "messy.csv"
+    pd.concat([d.iloc[:20], hdr, d.iloc[20:]], ignore_index=True).to_csv(messy, index=False)
+    df, diag = load_and_clean(str(messy))
+    assert diag["header_rows_dropped"] == 1 and len(df) == 40
     assert df["university_canon"].nunique() < df["University"].nunique()
+    full, _ = load_and_clean(DATA)                       # the shipped dataset loads completely
+    assert len(full) == len(pd.read_csv(DATA))
 
 
 def test_attention_is_a_distribution_and_follows_profile():

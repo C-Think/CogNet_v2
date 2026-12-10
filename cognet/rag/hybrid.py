@@ -134,7 +134,8 @@ def verify_source(course: str, university: Optional[str], docs, llm, header_docs
               f"First page of the document:\n{head}\n\nOther excerpts:\n{sample}\n\n"
               "Question: is this document the syllabus, course outline or course page of a course on this subject "
               "(same subject; the title or code may differ, e.g. 'CSci 435 Software Engineering')? It is NOT a match if "
-              "it is a textbook, a degree/programme booklet listing many courses, or a different subject.\n"
+              "it is a textbook, a degree/programme booklet listing many courses, a commercial bootcamp or "
+              "training-company course (not taught at a university or college), or a different subject.\n"
               'Reply STRICT JSON {"is_syllabus": true|false, "course_match": 0-1, "university_match": 0-1, '
               '"reason": "..."}')
     try:

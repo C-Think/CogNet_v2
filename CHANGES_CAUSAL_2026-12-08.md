@@ -145,3 +145,11 @@
     otherwise the PDF is skipped. URLs containing 'coursefile', 'course file', 'question bank' or 'lab manual' are
     skipped in the global search. Student_62: a 100+ page VJIT 'Computer-Networks-Coursefile' gave Computer Networks
     a practical score of 0.05 and made it "clearly lower" (-0.0845).
+
+## Seventeenth pass: FINAL (after Student_63 report)
+38. Global search skips commercial training and document-sharing sites (bootcamps, Udemy, Coursera, Scribd, Studocu,
+    ...) and tries university hosts (*.edu, *.edu.xx, *.ac.xx, hosts naming a university/college/institute) before any
+    other host. The verifier also rejects commercial bootcamp / training-company courses. Student_63: a Noble Desktop
+    "Python Data Science and Machine Learning Bootcamp" outline had become the Data Science syllabus.
+39. tests/test_graph_and_data.py::test_dataset_cleaning rewritten: it expected header rows in the old 5,000-row raw
+    file; it now checks the same cleaning on a deliberately messy copy. Full suite: 54 passed.

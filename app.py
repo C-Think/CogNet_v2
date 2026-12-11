@@ -74,7 +74,7 @@ def main():
                                         "BS Cybersecurity", "MS Computer Science",
                                         "MS Data Science", "MS Artificial Intelligence",
                                         "PhD Computer Science", "BBA", "MBA", "Other"])
-        semester = st.selectbox("Academic Year", list(range(2020, 2031)), index=6)
+        semester = st.selectbox("Year of study", ["1st year", "2nd year", "3rd year", "4th year", "Graduate"], index=2)
         university = st.text_input("University (optional)")
         prior_gpa = st.number_input("Prior GPA (0-4)", min_value=0.0, max_value=4.0, value=3.0, step=0.1)
         _ri = _real_info(DATA_PATH, os.path.getmtime(DATA_PATH))
@@ -287,6 +287,15 @@ def main():
                                        data=st.session_state.pdf_buffer,
                                        file_name=f"CogNet_Advisor_Report_{name}.pdf",
                                        mime="application/pdf", use_container_width=True)
+                try:   # cloud disks are wiped on restart: let the researcher keep the faithfulness log
+                    from cognet.faithfulness import LOG_PATH as _FLOG
+                    if os.path.exists(_FLOG):
+                        with open(_FLOG, "rb") as _fh:
+                            st.download_button("Download faithfulness log (JSONL, all runs)", _fh.read(),
+                                               file_name="faithfulness.jsonl", mime="application/json",
+                                               use_container_width=True)
+                except Exception:
+                    pass
             with cr:
                 if st.button("Start New Assessment", use_container_width=True):
                     for k in ["start_assessment", "profile", "course_features",

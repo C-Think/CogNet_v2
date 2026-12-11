@@ -39,6 +39,9 @@ CONTENT_CUES = re.compile(r"\b(topic|topics|covers|cover|includes|module|modules
 STOP = set("the a an and or of to in on for with this that your you is are be as by it its from at which will can "
            "course courses student students learning style styles fit fits topic topics include includes covers "
            "such like also these those through using use".split())
+HEDGE = re.compile(r"\b(not|no|unavailable|unknown|unclear|unspecified|check|verify|confirm)\b", re.I)
+MODALITY_WORDS = {"lab", "labs", "project", "projects", "programming", "visualization", "diagram", "diagrams",
+                  "simulation", "lecture", "lectures", "assignment", "assignments", "quiz", "midterm", "presentation"}
 NUM = re.compile(r"[-+]?\d*\.\d+")
 
 
@@ -49,7 +52,9 @@ def _sentences(text: str) -> List[str]:
 
 
 def _words(s: str) -> set:
-    return {w for w in re.findall(r"[a-z][a-z\-]{2,}", s.lower()) if w not in STOP}
+    toks = re.findall(r"[a-z][a-z\-]{2,}", s.lower())
+    toks += [p for t in toks if "-" in t for p in t.split("-") if len(p) > 2]     # 'project-based' -> 'project'
+    return {w for w in toks if w not in STOP}
 
 
 def _num_ok(tok: str, refs: Iterable[float]) -> bool:
@@ -122,11 +127,14 @@ def check_explanation(text: str, best_course: str, best: Dict, profile: Dict[str
                     claims.append({"sentence": i, "type": "direction", "claim": f"{feat} {'up' if up else 'down'}",
                                    "label": "supported" if ok else "contradicted"})
         # course-content claim
-        if CONTENT_CUES.search(s) and graph_facts:
+        # (sentences that only say information is missing or should be checked make no content claim)
+        if CONTENT_CUES.search(s) and graph_facts and not HEDGE.search(s):
             sw = _words(s)
-            hit = max((len(sw & fw) for fw in fact_words), default=0)
+            ov = [sw & fw for fw in fact_words]
+            hit = max((len(o) for o in ov), default=0)
+            mod_hit = any(o & MODALITY_WORDS for o in ov)          # 'project-based work' vs '... delivered via project'
             claims.append({"sentence": i, "type": "content", "claim": s[:80],
-                           "label": "supported" if hit >= 2 else "not_found"})
+                           "label": "supported" if hit >= 2 or mod_hit else "not_found"})
     n = {k: sum(c["label"] == k for c in claims) for k in ("supported", "contradicted", "not_found")}
     scored = sum(n.values())
     return {"n_sentences": len(sents), "n_claims": scored,

@@ -204,7 +204,7 @@ def generate_pdf_report(profile, comparison_results, explanation, cg, simple_fig
             story += head
     else:
         story += head
-    story.append(_kv([("Student", student_name), ("Country", country), ("Degree", degree), ("Year", semester),
+    story.append(_kv([("Student", student_name), ("Country", country), ("Degree", degree), ("Year of study", semester),
                       ("University", university or "N/A"), ("Courses compared", ", ".join(courses))]))
 
     story.append(Paragraph("Learning-style profile (FSLSM)", S["h1"]))
@@ -284,6 +284,9 @@ def generate_pdf_report(profile, comparison_results, explanation, cg, simple_fig
         status = ("recommended" if c == best else
                   "tied with best" if dd.get("tied_with_best") else
                   "clearly lower" if dd.get("tied_with_best") is False else "")
+        if c != best and status and dd.get("p_vs_best") is not None:
+            _pv = float(dd["p_vs_best"])
+            status += f" (p = {_pv:.3f})" if _pv >= 0.001 else " (p < 0.001)"
         if not dd.get("has_evidence", True):
             status = (status + "; no content evidence").strip("; ")
         rows.append([c, f"{dd.get('C_vis', .5):.2f} / {dd.get('C_prac', .5):.2f} / {dd.get('C_struct', .5):.2f}",
@@ -295,7 +298,9 @@ def generate_pdf_report(profile, comparison_results, explanation, cg, simple_fig
                         rows, [0.22, 0.15, 0.1, 0.16, 0.1, 0.08, 0.19], highlight_rows=hl))
     story.append(Paragraph("Impact = predicted change in final grade (0–1 scale) versus the average course in the "
                            "dataset. Courses are compared with a paired test on the difference of their impacts; "
-                           "'tied with best' means the difference is not statistically clear.", S["note"]))
+                           "'tied with best' means the difference is not statistically clear. p = paired test against the best course; "
+                           "a course with a similar impact can still be 'clearly lower' when its impact is estimated "
+                           "more precisely (narrower interval, more consistent syllabus extraction).", S["note"]))
 
     # ------------------------------------------------------------- 3. sources + resources
     story.append(Paragraph("Source traceability", S["h1"]))
@@ -361,6 +366,15 @@ def generate_pdf_report(profile, comparison_results, explanation, cg, simple_fig
                     for k in ("C_vis", "C_prac", "C_struct")], [0.14, 0.14, 0.72]))
                 story.append(Paragraph(f"{gf.get('n_topics', 0)} topics. Graph values are the share of topics with "
                                        "visual delivery, hands-on delivery, or a prerequisite chain.", S["note"]))
+                _diff = [k for k in ("C_vis", "C_prac", "C_struct")
+                         if gf.get(k) is not None and abs(float(gf[k]) - float(dd.get(k, .5))) > 0.3]
+                if _diff:
+                    story.append(Paragraph(
+                        "Cross-check: the causal model uses the LLM-vote features from the syllabus text; the graph "
+                        "values come only from topics with an explicit delivery mode or prerequisite in the extracted "
+                        f"graph. They differ by more than 0.30 on {', '.join(_diff)}, so treat "
+                        f"{'that feature' if len(_diff) == 1 else 'those features'} as less certain for this course "
+                        "(this uncertainty is already part of the paired test).", S["note"]))
             except Exception:
                 pass
             try:

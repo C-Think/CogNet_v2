@@ -5,9 +5,11 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import pandas as pd
 from cognet.dataprep import load_and_clean, real_only
 from cognet.policy_eval import replay_evaluation
-from cognet.faithfulness import LOG_PATH
+from cognet.faithfulness import LOG_PATH as _DEFAULT_LOG
 
 pd.set_option("display.width", 160); pd.set_option("display.float_format", lambda v: f"{v:,.4f}")
+# --faith-log=PATH : use a log downloaded from the app (Streamlit Cloud wipes its disk on restart)
+LOG_PATH = next((a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--faith-log=")), _DEFAULT_LOG)
 args = [a for a in sys.argv[1:] if not a.startswith("--")]
 path = args[0] if args else "data/CogNet_Advisory_Data.csv"
 df, diag = load_and_clean(path)

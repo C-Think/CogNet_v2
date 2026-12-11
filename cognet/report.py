@@ -139,7 +139,7 @@ def _generate_pdf_report_matplotlib(profile, comparison_results, explanation, cg
                 transform=ax.transAxes)
         iy = ys - 0.15
         for i, line in enumerate([f"Student: {student_name}", f"Country: {country}",
-                                  f"Degree: {degree}", f"Year: {semester}",
+                                  f"Degree: {degree}", f"Year of study: {semester}",
                                   f"University: {university if university else 'N/A'}"]):
             ax.text(0.05, iy - i*0.04, line, fontsize=11, ha='left', va='top',
                     transform=ax.transAxes)

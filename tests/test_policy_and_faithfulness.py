@@ -56,3 +56,58 @@ def test_faithfulness_labels():
     labels = [c["label"] for c in r["claims"] if c["type"] == "content"]
     assert "supported" in labels and "not_found" in labels
     assert 0 < r["faithfulness"] < 1
+
+
+def test_faithfulness_modality_and_hedge():
+    best = {"ite": 0.09, "ite_ci": [0.07, 0.11], "impact_parts": {"C_prac": 0.04}}
+    facts = ["sdn – delivered via → project", "computer networks – covers → routing"]
+    text = ("Its practical, project-based work is associated with a higher predicted grade for you. "
+            "Credit hours are unavailable, and the course information does not confirm a separate lab. "
+            "It includes a module on quantum cryptography.")
+    r = check_explanation(text, "Computer Networks", best, {"visual": .5, "sensing": .6, "active": .4, "global": .7}, facts)
+    content = [c["label"] for c in r["claims"] if c["type"] == "content"]
+    assert content == ["supported", "not_found"]
+
+
+def test_no_cross_course_edges():
+    from cognet.graph.store import InMemoryGraphStore
+    g = InMemoryGraphStore()
+    g.add_triples([("ai", "Course", "COVERS", "llms", "Topic"), ("ds", "Course", "COVERS", "llms", "Topic"),
+                   ("llms", "Topic", "DELIVERED_VIA", "lecture", "Modality")])
+    heads = {h for h, r, t, s in g.neighborhood(["ai"], hops=3)}
+    assert "ds" not in heads
+
+
+def test_topic_variants_merge():
+    from cognet.graph.store import _topic_key as k
+    assert k("data scientist skill sets") == k("data science skill sets")
+    assert k("software life cycle") == k("software lifecycle")
+    assert k("big data hype") != k("data science hype")
+
+
+def test_topic_named_like_modality_and_self_loop():
+    from cognet.graph.store import InMemoryGraphStore, sanitize_triples
+    tr = sanitize_triples("Data Science", [("Data Science", "Course", "COVERS", "visualization", "Topic"),
+                                           ("visualization", "Topic", "DELIVERED_VIA", "visualization", "Modality")])
+    assert ("Data Science", "Course", "COVERS", "visualization (topic)", "Topic") in tr
+    g = InMemoryGraphStore()
+    g.add_triples(tr + [("x", "Topic", "DELIVERED_VIA", "x", "Modality")])
+    assert g.nodes["visualization (topic)"] == "Topic" and "x" not in g.nodes
+    assert all(h != t for h in g.out for r, t in g.out[h])
+
+
+def test_search_drops_relative_links(monkeypatch):
+    import cognet.rag.preparer as P
+    class D:
+        def __init__(self, timeout=8): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def text(self, q, max_results=5, backend="auto"):
+            return [{"href": "/go/v1/AXza", "title": "x"}, {"href": "https://u.edu/ds.pdf", "title": "ds"}]
+    monkeypatch.setattr(P, "DDGS", D)
+    p = P.BackgroundRAGPreparer.__new__(P.BackgroundRAGPreparer)
+    p._search_fail, p.log = 0, []
+    p._api_search = lambda q, n: None
+    p._log = lambda m: None
+    monkeypatch.setattr(P, "CACHE_DIR", "/tmp/cognet_test_cache_none")
+    assert [r["href"] for r in p._search("data science syllabus unique-q-66", 5)] == ["https://u.edu/ds.pdf"]

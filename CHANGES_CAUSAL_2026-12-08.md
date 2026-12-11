@@ -164,3 +164,25 @@
     stated preferences, feature direction, course content vs graph facts). Runs after every explanation, shown as a
     new section in the PDF report, and logged to logs/faithfulness.jsonl for the aggregate table.
 42. tests/test_policy_and_faithfulness.py (3 tests). Suite: 57 passed.
+43. (Student_65) graph/store.py neighborhood(): a topic shared by two courses no longer pulls the OTHER course's
+    COVERS edge into this course's graph ("data science covers large language models" appeared in the AI graph;
+    entity count showed Course 2).
+44. (Student_65) faithfulness.py: sentences that only say something is missing/should be checked make no content
+    claim; a delivery-mode word shared with a graph fact ('project-based' vs 'delivered via project') counts as
+    support. Previously both were counted as "not found", understating faithfulness. Suite: 59 passed.
+45. Report comparison table: status now carries the paired p against the best course ("tied with best (p = 0.104)"),
+    with a note on why a similar impact can still be "clearly lower" (narrower interval).
+46. Report Graph RAG section: cross-check note when graph-derived and LLM-vote features differ by > 0.30.
+47. Topic-name merging: 'data scientist skill sets' == 'data science skill sets', 'networking' == 'network(s)'.
+48. App: "Year of study" (1st-4th year, Graduate) replaces the calendar-year box; report label follows.
+49. App: "Download faithfulness log" button (Streamlit Cloud wipes the disk on restart);
+    run_policy_eval.py --faith-log=PATH reads a downloaded log.
+50. Neo4j store: same cross-course edge filter as the in-memory store.
+    End-to-end check (stubbed LLM, real causal model, real graph store, real PDF): passes. Suite: 60 passed.
+51. (Student_66) Search: links that are not http(s) (the bing backend's relative '/go/v1/...' redirects) are dropped,
+    so they no longer use up the 4 global-search tries. SerpApi: 25 s timeout and one retry (a single ReadTimeout
+    sent a whole course to the generic outline). When global search finds nothing, the log now says why
+    (results / about another course / booklets / non-academic).
+52. (Student_66) Graph: a TOPIC named like a delivery mode ('visualization', 'programming') becomes
+    'visualization (topic)' instead of sharing the Modality node; self-loops are never stored.
+    Suite: 62 passed; end-to-end check passes.

@@ -55,6 +55,8 @@ class InMemoryGraphStore:
     def add_triples(self, triples: Iterable[Triple], source: str = ""):
         for h, ht, r, t, tt in triples:
             h, t, r = _n(h), _n(t), r.upper()
+            if h == t:
+                continue                    # self-loop (Student_66: 'visualization delivered via visualization')
             self.nodes.setdefault(h, ht)
             self.nodes.setdefault(t, tt)
             if (r, t) not in self.out[h]:
@@ -95,6 +97,8 @@ class InMemoryGraphStore:
             if self.nodes.get(node) in ("Modality", "Assessment", "Week"):
                 continue        # shared hubs ('lecture', 'project'): never walk back out into other courses' topics
             for r, h in self.inc[node]:
+                if self.nodes.get(h) == "Course" and h not in seed_set:
+                    continue    # a topic shared with another course ('large language models'): keep graphs separate
                 edges.append((h, r, node, relation_weight.get(r, 1.0) / (d + 1)))
                 if h not in visited:
                     visited.add(h); q.append((h, d + 1))
@@ -115,6 +119,8 @@ class Neo4jGraphStore:
 
     def add_triples(self, triples: Iterable[Triple], source: str = ""):
         for h, ht, r, t, tt in triples:
+            if _n(h) == _n(t):
+                continue
             rel = re.sub(r"[^A-Z_]", "", r.upper())
             self._run(f"MERGE (a:Entity {{name:$h}}) SET a.type=$ht "
                       f"MERGE (b:Entity {{name:$t}}) SET b.type=$tt "
@@ -142,7 +148,9 @@ class Neo4jGraphStore:
             "UNWIND relationships(p) AS e RETURN DISTINCT startNode(e).name AS h, type(e) AS r, "
             "endNode(e).name AS t", seeds=[_n(s) for s in seeds])
         w = relation_weight or {}
-        return [(r["h"], r["r"], r["t"], w.get(r["r"], 1.0)) for r in rows]
+        seeds_n = {_n(s) for s in seeds}
+        return [(r["h"], r["r"], r["t"], w.get(r["r"], 1.0)) for r in rows
+                if not (r["r"] in ("COVERS", "ASSESSED_BY") and r["h"] not in seeds_n)]
 
 
 # ======================================================================= extraction
@@ -289,9 +297,19 @@ _SCHEMA = {  # relation -> (allowed head types, allowed tail types)
 }
 
 
+_MODALITY_NAMES = None   # filled lazily (MODALITY_KEYWORDS is defined above)
+
+
+def _modality_names():
+    return set(MODALITY_KEYWORDS) | VISUAL_MODALITIES | HANDS_ON_MODALITIES | {"lecture"}
+
+
 def sanitize_triples(course: str, triples: Iterable[Triple]) -> List[Triple]:
     """Drop triples that break the schema (e.g. a course covering itself, a lab typed as Assessment)
     and pin every 'Course' head/tail to the one course being processed."""
+    global _MODALITY_NAMES
+    if _MODALITY_NAMES is None:
+        _MODALITY_NAMES = {_n(m) for m in _modality_names()}
     c = _n(course)
     out, seen = [], set()
     for h, ht, r, t, tt in triples:
@@ -311,6 +329,12 @@ def sanitize_triples(course: str, triples: Iterable[Triple]) -> List[Triple]:
         hs, ts = _SCHEMA[r]
         if ht not in hs or tt not in ts:
             continue
+        # A TOPIC called 'visualization' or 'programming' would share the node of the delivery mode of the same
+        # name (Student_66: 'data science covers visualization' was typed Modality and looped onto itself).
+        if tt == "Topic" and _n(t) in _MODALITY_NAMES:
+            t = f"{t} (topic)"
+        if ht == "Topic" and _n(h) in _MODALITY_NAMES:
+            h = f"{h} (topic)"
         if ht == "Topic" and _n(h) == c or tt == "Topic" and _n(t) == c:
             continue                                   # topic named like the course -> name collision
         key = (_n(h), r, _n(t))
@@ -344,7 +368,12 @@ def _topic_key(name: str) -> str:
     """Canonical key so spelling variants collapse: 'software life cycle' == 'software lifecycle',
     'requirement analysis' == 'requirements analysis'."""
     words = re.findall(r"[a-z0-9]+", name.lower())
-    return "".join(w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith("ss") else w for w in words)
+    words = [w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith("ss") else w for w in words]
+    # word-form variants: 'data scientist skill sets' == 'data science skill sets',
+    # 'computer networking' == 'computer network'. Every word must match, so different topics stay separate.
+    words = [w[:-4] + "ce" if w.endswith("tist") and len(w) > 6 else
+             w[:-3] if w.endswith("ing") and len(w) > 7 else w for w in words]
+    return "".join(words)
 
 
 def _clean_topic_names(triples: List[Triple]) -> List[Triple]:

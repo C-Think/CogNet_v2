@@ -235,8 +235,12 @@ class BackgroundRAGPreparer:
             os.makedirs(CACHE_DIR, exist_ok=True)
             with open(cf, "w") as fh:
                 fh.write(str(used + 1))
-            r = requests.get("https://serpapi.com/search.json", timeout=15,
-                             params={"engine": "google", "q": query, "num": n, "api_key": key})
+            params = {"engine": "google", "q": query, "num": n, "api_key": key}
+            try:
+                r = requests.get("https://serpapi.com/search.json", timeout=25, params=params)
+            except requests.exceptions.Timeout:           # Student_66: one ReadTimeout lost a whole course
+                self._log("SerpApi timeout; retrying once")
+                r = requests.get("https://serpapi.com/search.json", timeout=35, params=params)
             r.raise_for_status()
             return [{"href": x.get("link", ""), "title": x.get("title", ""), "body": x.get("snippet", "")}
                     for x in r.json().get("organic_results", [])]
@@ -270,7 +274,8 @@ class BackgroundRAGPreparer:
                         res = list(d.text(query, max_results=n, backend=backend))
                     except TypeError:                       # older ddgs without backend=
                         res = list(d.text(query, max_results=n))
-                if res:
+                res = [x for x in res if str(x.get("href") or "").startswith(("http://", "https://"))]
+                if res:            # Student_66: the bing backend returned relative '/go/v1/...' redirect links
                     self._search_fail = 0
                     return res
             except Exception as e:
@@ -375,9 +380,11 @@ class BackgroundRAGPreparer:
                    f"{course} course outline lecture topics {country} filetype:pdf",
                    f"{course} course syllabus lectures labs assignments site:edu"][:self.GLOBAL_MAX_QUERIES]
         seen = set()
+        self._gstats = {"results": 0, "other_course": 0, "booklet_or_programme": 0, "non_academic": 0}
         for q in queries:
             scored = []
             for r in self._search(q, 10):
+                self._gstats["results"] += 1
                 url = (r.get("href") or "").strip()
                 ul = url.lower()
                 from urllib.parse import unquote
@@ -388,13 +395,17 @@ class BackgroundRAGPreparer:
                                                    "annexure", "/books/", "textbook", "lecture notes",
                                                    "coursefile", "course file", "question bank", "lab manual"))
                         or re.match(r"(bs|ms|be|bsc|msc|bachelor|master|phd)s? ", fname)):
+                    if url and url not in seen:
+                        self._gstats["booklet_or_programme"] += 1
                     continue
                 seen.add(url)
                 text = (ul + " " + str(r.get("title", "")).lower())
                 hit = sum(t in text for t in toks) / max(1, len(toks))      # course words in URL or title
                 if hit < 0.5:
+                    self._gstats["other_course"] += 1
                     continue                                                 # page is probably about another course
                 if any(m in ul for m in self._NON_ACADEMIC):
+                    self._gstats["non_academic"] += 1
                     continue                                                 # bootcamp / training company / doc-share
                 # university hosts are tried first; other hosts (e.g. a lecturer's own site) only after them
                 scored.append((hit + (0.1 if ".pdf" in ul else 0.0) + (1.0 if self._is_academic_host(url) else 0.0),
@@ -413,7 +424,11 @@ class BackgroundRAGPreparer:
             if done:
                 return done
         if tries == 0:
-            self._log(f"{course}: global search found no course-specific syllabus page")
+            g = getattr(self, "_gstats", {}) or {}
+            self._log(f"{course}: global search found no course-specific syllabus page "
+                      f"({g.get('results', 0)} results: {g.get('other_course', 0)} about another course, "
+                      f"{g.get('booklet_or_programme', 0)} booklets/programme pages, "
+                      f"{g.get('non_academic', 0)} non-academic)")
         return None
 
     # ---------- non-web sources ----------

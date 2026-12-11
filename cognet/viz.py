@@ -149,7 +149,7 @@ def visualize_comparative_cognitive_graph(cg, profile, comparison_results,
     ax.axis("off")
     plt.sca(ax)
     ctx_names = [c for c in [cg.country, cg.degree,
-                              f"Year: {cg.semester}", cg.university] if c]
+                              f"{cg.semester}", cg.university] if c]
     poles = ["Visual", "Sensing", "Active", "Global"]
     ctx_n, pole_n, course_n, con_n = [], [], [], []
     for n in cg.V:

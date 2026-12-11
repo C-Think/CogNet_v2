@@ -207,6 +207,12 @@ def get_comparative_analysis(profile, course_features, llm, student_country="Pak
             best_course, basis = max(tied, key=lambda c: results[c]["fit_score"]), "fslsm_fit"
         for c in results:
             results[c]["tied_with_best"] = c in tied
+    try:
+        for _, _r in table.iterrows():
+            if str(_r["course"]) in results:
+                results[str(_r["course"])]["p_vs_best"] = float(_r["p_vs_best"])
+    except Exception:
+        pass
     for c in results:
         results[c]["basis"] = basis
         results[c]["distinguishable"] = distinguishable
@@ -291,6 +297,13 @@ def get_comparative_analysis(profile, course_features, llm, student_country="Pak
                  + ", ".join((a if profile[k] > 0.5 else b) + f" ({max(profile[k], 1 - profile[k]):.2f})"
                              for a, b, k in (("visual", "verbal", "visual"), ("sensing", "intuitive", "sensing"),
                                              ("active", "reflective", "active"), ("global", "sequential", "global")))
+                 + ". Each course feature serves one pole: C_vis -> visual, C_prac -> sensing, C_struct -> "
+                 + f"{_match.STRUCT_POLARITY} (structured-course polarity from {_match.POLARITY_SOURCE}). "
+                 + "So the features that MATCH this student's leanings are: "
+                 + (", ".join(f for f, ok in (("visual (C_vis)", profile["visual"] > 0.5),
+                                               ("practical (C_prac)", profile["sensing"] > 0.5),
+                                               ("structured (C_struct)", (profile["global"] > 0.5) ==
+                                                (_match.STRUCT_POLARITY == "global"))) if ok) or "none")
                  + ". Never call a pole the student's preference unless it is in this list; a feature can raise the "
                    "predicted grade without matching a preference, so say 'is associated with a higher predicted grade "
                    "for you' instead.")
